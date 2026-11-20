@@ -1,0 +1,131 @@
+/* Dropdown menu (the Canvas menu in the top bar) */
+.menu-anchor {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 120;
+  width: 290px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+.menu[hidden] {
+  display: none;
+}
+
+/* Right-click menu: the same look, placed at the mouse */
+.menu.context-menu {
+  position: fixed;
+  z-index: 300;
+  width: auto;
+  min-width: 220px;
+  top: 0;
+  left: 0;
+}
+.menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.menu-item:disabled:hover {
+  background: transparent;
+}
+.menu-item:focus-visible {
+  outline: none;
+  background: var(--bg-3);
+}
+.menu-item.is-danger {
+  color: var(--danger);
+}
+.menu-arrow {
+  color: var(--text-faint);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.menu-title {
+  padding: 4px 8px 6px;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-item:hover {
+  background: var(--bg-3);
+}
+.menu-item.is-active {
+  background: var(--accent-soft);
+}
+.menu-shape {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--text-dim);
+}
+.menu-shape span {
+  display: block;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+.menu-item.is-active .menu-shape {
+  color: var(--accent);
+}
+.menu-name {
+  flex: 1;
+}
+.menu-meta {
+  color: var(--text-faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.menu-divider {
+  height: 1px;
+  margin: 6px 2px;
+  background: var(--border);
+}
+.menu-custom {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 2px 8px 8px;
+}
+.menu-custom label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+.menu-times {
+  padding-bottom: 6px;
+  color: var(--text-faint);
+}
+.menu-hint {
+  margin: 4px 8px 4px;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}

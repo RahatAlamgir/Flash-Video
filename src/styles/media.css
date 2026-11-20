@@ -1,0 +1,160 @@
+/* Media library: small thumbnails in a grid (default), or a compact list. */
+.media-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.media-list.is-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--thumb, 84px), 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.media-list.is-list {
+  gap: 4px;
+}
+/* The empty message spans the whole panel */
+.media-list .empty-state {
+  grid-column: 1 / -1;
+}
+
+.media-size {
+  width: 64px;
+  flex: none;
+}
+.media-size[hidden] {
+  display: none;
+}
+
+.media-card {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  transition: border-color 0.12s;
+}
+.media-card:hover {
+  border-color: #3a4152;
+}
+.media-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.media-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.media-thumb video,
+.media-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+}
+.media-duration {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.7);
+  font-size: 10px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.media-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 7px 6px;
+  min-width: 0;
+}
+.media-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.media-meta {
+  color: var(--text-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* In the grid there is only room for the name; the size is in the tooltip. */
+.is-grid .media-meta {
+  display: none;
+}
+
+/* List view: a tiny thumbnail with the name beside it */
+.is-list .media-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 4px;
+}
+.is-list .media-thumb {
+  flex: none;
+  width: 56px;
+}
+.is-list .media-duration {
+  display: none;
+}
+.is-list .media-info {
+  flex: 1;
+  padding: 0;
+}
+
+.media-actions {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: none;
+  gap: 2px;
+}
+.is-list .media-actions {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.media-card:hover .media-actions {
+  display: flex;
+}
+.media-actions .icon-btn {
+  width: 22px;
+  height: 22px;
+  background: rgba(13, 14, 18, 0.85);
+  color: var(--text);
+}
+.media-actions .icon-btn:hover {
+  background: var(--accent);
+}
+
+/* The label that follows the mouse while a card is dragged onto the timeline */
+.drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  max-width: 220px;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  backdrop-filter: blur(6px);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 200;
+}
+.is-dragging-media,
+.is-dragging-media * {
+  cursor: grabbing !important;
+}

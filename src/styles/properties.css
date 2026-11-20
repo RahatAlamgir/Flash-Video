@@ -1,0 +1,209 @@
+.properties-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Never squash the rows: the panel scrolls instead. */
+.properties-body > * {
+  flex-shrink: 0;
+}
+
+.prop-title {
+  padding: 2px 2px 10px;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.35;
+  /* Show the whole file name, wrapping onto more lines if it is long. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.prop-section {
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+/* Click a title to minimize the block. */
+.prop-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.prop-section h3::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.12s;
+}
+.prop-section h3:hover {
+  color: var(--text-dim);
+}
+.prop-section h3:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.prop-section.is-collapsed {
+  padding-bottom: 4px;
+}
+.prop-section.is-collapsed h3 {
+  margin-bottom: 0;
+}
+.prop-section.is-collapsed h3::before {
+  transform: rotate(-45deg);
+}
+.prop-section.is-collapsed > :not(h3) {
+  display: none;
+}
+
+.prop-section h3 {
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--text-dim);
+}
+.field-slider {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.field-slider span {
+  display: flex;
+  justify-content: space-between;
+}
+.field-slider b,
+.field-note b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.field-note {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.prop-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: rgba(62, 190, 130, 0.2);
+  color: #5ddc9a;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.prop-section .btn-small {
+  margin: 2px 0 8px;
+}
+
+.text-input {
+  height: auto;
+  padding: 8px;
+  margin-bottom: 10px;
+  resize: vertical;
+  line-height: 1.4;
+  font-family: inherit;
+}
+.color-input {
+  width: 44px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-0);
+  cursor: pointer;
+}
+.check-row {
+  display: flex;
+  gap: 18px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.prop-section .field-note {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.prop-list {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 6px 8px;
+  margin: 0;
+}
+.prop-list dt {
+  color: var(--text-faint);
+}
+.prop-list dd {
+  margin: 0;
+  color: var(--text);
+  min-width: 0;
+}
+.prop-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+/* Keyframes list in the Motion block */
+.kf-toggle {
+  width: 100%;
+  margin-top: 4px;
+  justify-content: center;
+}
+.kf-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+.kf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.kf-go {
+  flex: 1;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--text);
+  text-align: left;
+  font-size: 12px;
+  cursor: pointer;
+}
+.kf-go:hover {
+  border-color: var(--accent);
+}

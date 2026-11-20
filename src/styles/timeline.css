@@ -1,0 +1,257 @@
+.timeline-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.timeline-spacer {
+  flex: 1;
+}
+.timeline-header h2 {
+  flex: 0 0 auto;
+  margin-right: 8px;
+}
+.timeline-hint {
+  color: var(--text-faint);
+  font-size: 11.5px;
+  margin-right: 12px;
+}
+.zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 190px;
+}
+
+.timeline-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* One scroll area holds the labels and the tracks so they scroll together vertically. */
+.timeline-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--bg-0);
+}
+.timeline-inner {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+}
+
+.track-labels {
+  position: sticky;
+  left: 0;
+  z-index: 8;
+  width: var(--label-w);
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--bg-1);
+}
+.track-label-corner {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: var(--ruler-h);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-1);
+}
+.track-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--track-h);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.timeline-content {
+  position: relative;
+  flex: none;
+  cursor: default;
+}
+
+.ruler {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: var(--ruler-h);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-1);
+  cursor: pointer;
+}
+.tick {
+  position: absolute;
+  bottom: 0;
+  height: 6px;
+  border-left: 1px solid var(--border);
+}
+.tick-major {
+  height: 12px;
+  border-left-color: var(--text-faint);
+}
+.tick span {
+  position: absolute;
+  bottom: 14px;
+  left: 4px;
+  font-size: 10.5px;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tracks {
+  position: relative;
+}
+.track-row {
+  position: relative;
+  height: var(--track-h);
+  border-bottom: 1px solid var(--border);
+}
+.track-row:nth-child(odd) {
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.clip {
+  position: absolute;
+  top: 4px;
+  height: calc(var(--track-h) - 8px);
+  padding: 6px 10px;
+  border: 1px solid var(--clip-border);
+  border-radius: 6px;
+  background: var(--clip);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+/* Text and pictures have their own colours so they stand out from video */
+.clip-text {
+  border-color: #b48cff;
+  background: #6a46b5;
+}
+.clip-shape {
+  border-color: #f0a35e;
+  background: #a8631f;
+}
+.clip-image {
+  border-color: #4ed1c4;
+  background: #23867d;
+}
+.clip-audio {
+  border-color: #6fdc9f;
+  background: #2f8f5c;
+}
+.clip.is-dragging {
+  z-index: 4;
+  opacity: 0.85;
+  cursor: grabbing;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+.clip.is-selected {
+  border-color: #fff;
+  box-shadow: 0 0 0 1px #fff inset;
+}
+/* The picture area of a clip: film strip, waveform or picture. Behind the name and handles. */
+.clip-visual {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.clip-visual canvas {
+  position: absolute;
+  top: 0;
+  display: block;
+}
+.clip-image .clip-visual {
+  background-size: auto 100%;
+  background-repeat: repeat-x;
+  background-position: left center;
+}
+
+/* The name sits on a dark flat label so it can be read over any picture */
+.clip-name {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(13, 14, 18, 0.6);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+/* A diamond for each keyframe */
+.kf-mark {
+  position: absolute;
+  bottom: 4px;
+  z-index: 2;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  background: #ffffff;
+  border: 1px solid #1b1d24;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.clip-handle {
+  z-index: 3;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0);
+  transition: background 0.12s;
+}
+.clip-handle:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+.clip-handle-in {
+  left: 0;
+}
+.clip-handle-out {
+  right: 0;
+}
+
+/* Shows where a dragged clip will land */
+.drop-preview {
+  position: absolute;
+  height: calc(var(--track-h) - 8px);
+  border: 2px dashed var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  border-left: 2px solid var(--playhead);
+  pointer-events: none;
+  z-index: 5;
+}
+.playhead-head {
+  position: absolute;
+  top: 0;
+  left: -7px;
+  width: 12px;
+  height: 14px;
+  background: var(--playhead);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
+  pointer-events: auto;
+  cursor: ew-resize;
+}

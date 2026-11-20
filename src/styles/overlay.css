@@ -1,0 +1,111 @@
+/* Text and pictures drawn over the video in the preview */
+.overlay-item {
+  position: absolute;
+  display: block;
+  max-width: none;
+  cursor: move;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+img.overlay-item {
+  object-fit: fill;
+}
+
+/* Selection box with handles. Sits above the (clipped) frame so edge handles stay visible. */
+.selection-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+}
+.sel-box {
+  position: absolute;
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.sel-box[hidden] {
+  display: none;
+}
+.sel-handle {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border: 1.5px solid var(--accent);
+  border-radius: 3px;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+}
+.sel-handle[hidden] {
+  display: none;
+}
+.sel-handle-nw { left: 0; top: 0; cursor: nwse-resize; }
+.sel-handle-n { left: 50%; top: 0; cursor: ns-resize; }
+.sel-handle-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.sel-handle-e { left: 100%; top: 50%; cursor: ew-resize; }
+.sel-handle-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.sel-handle-s { left: 50%; top: 100%; cursor: ns-resize; }
+.sel-handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
+.sel-handle-w { left: 0; top: 50%; cursor: ew-resize; }
+
+/* Handles outside the canvas edge: drag to resize the canvas */
+.canvas-handle {
+  position: absolute;
+  background: #5b6788;
+  border: 1.5px solid #cfd6ea;
+  border-radius: 3px;
+  pointer-events: auto;
+  opacity: 0.8;
+  transition: opacity 0.12s, background 0.12s;
+}
+.canvas-handle:hover {
+  opacity: 1;
+  background: var(--accent);
+}
+.canvas-handle-e {
+  right: -14px;
+  top: 50%;
+  width: 8px;
+  height: 30px;
+  margin-top: -15px;
+  cursor: ew-resize;
+}
+.canvas-handle-s {
+  bottom: -14px;
+  left: 50%;
+  width: 30px;
+  height: 8px;
+  margin-left: -15px;
+  cursor: ns-resize;
+}
+.canvas-handle-se {
+  right: -14px;
+  bottom: -14px;
+  width: 11px;
+  height: 11px;
+  cursor: nwse-resize;
+}
+
+/* Centre lines, shown while an overlay clicks onto the middle of the frame */
+.guide {
+  position: absolute;
+  background: #ff4fd8;
+  opacity: 0;
+  pointer-events: none;
+}
+.guide.is-on {
+  opacity: 0.9;
+}
+.guide-v {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.guide-h {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 1px;
+}

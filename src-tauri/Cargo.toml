@@ -1,0 +1,30 @@
+[package]
+name = "flash-video"
+version = "0.1.0"
+description = "Flash Video - a fast desktop video editor"
+authors = ["Flash Video"]
+edition = "2024"
+
+[lib]
+# The `_lib` suffix is required on Windows so the library name does not clash with the binary name.
+name = "flash_video_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# "protocol-asset" lets the player load local video files through the asset:// protocol.
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Decodes the text pictures the interface sends for export.
+base64 = "0.22"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

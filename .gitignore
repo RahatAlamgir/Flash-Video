@@ -1,0 +1,53 @@
+# ---- Dependencies ----
+node_modules/
+
+# ---- Build output ----
+dist/
+dist-ssr/
+# Rust / Tauri build folder (several GB) and generated files
+src-tauri/target/
+src-tauri/gen/schemas/
+# Installers made by `npm run tauri build` live inside target/, but just in case:
+*.msi
+*.exe
+*.nsis
+
+# ---- Logs ----
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# ---- Secrets and local settings (never share these) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.local
+
+# ---- Tool caches ----
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# ---- Editors and tools ----
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.claude/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ---- Operating system ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Test output (rendered videos, scratch files) ----
+*.tmp
+flash-video-test-*
