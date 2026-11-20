@@ -42,8 +42,15 @@ export function duplicateClip(clipId: string): void {
     id: crypto.randomUUID(),
     track,
     audio: { ...original.audio },
-    transform: original.transform && { ...original.transform },
-    keyframes: original.keyframes.map((k) => ({ ...k })),
+    transform: original.transform && {
+      ...original.transform,
+      crop: { ...original.transform.crop },
+      animation: { ...original.transform.animation },
+      effects: { ...original.transform.effects },
+      enhance: { ...original.transform.enhance },
+      chroma: { ...original.transform.chroma },
+    },
+    keyframes: original.keyframes.map((k) => ({ ...k, crop: { ...k.crop } })),
     overlay: original.overlay && {
       ...original.overlay,
       x: clamp(original.overlay.x + nudge, 0, 1),
@@ -51,6 +58,9 @@ export function duplicateClip(clipId: string): void {
       animation: { ...original.overlay.animation },
       text: original.overlay.text && { ...original.overlay.text },
       shape: original.overlay.shape && { ...original.overlay.shape },
+      effects: { ...original.overlay.effects },
+      chroma: { ...original.overlay.chroma },
+      crop: { ...original.overlay.crop },
     },
   };
   setState({ trackCount: newTrackCount, clips: [...clips, copy], selectedClipId: copy.id, selectedAssetId: null });

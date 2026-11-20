@@ -4,8 +4,6 @@ function icon(paths: string, size = 16): string {
 }
 
 export const icons = {
-  /** The app's mark in the top bar: a play triangle on a rounded square. Flat colour (the interface has no gradients). */
-  logo: `<svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5563f0"/><path d="M12.4 9.8v12.4l10.4-6.2z" fill="#fff" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
   import: icon('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>'),
   plus: icon('<path d="M12 5v14"/><path d="M5 12h14"/>'),
   play: icon('<path d="M7 4v16l13-8z" fill="currentColor"/>', 18),
@@ -29,6 +27,10 @@ export const icons = {
     '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   ),
   list: icon('<path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/>'),
+  alignLeft: icon('<path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h13"/>'),
+  alignCenter: icon('<path d="M4 6h16"/><path d="M7 12h10"/><path d="M5.5 18h13"/>'),
+  alignRight: icon('<path d="M4 6h16"/><path d="M10 12h10"/><path d="M7 18h13"/>'),
+  sound: icon('<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>'),
   shape: icon('<rect x="3" y="11" width="9" height="9" rx="1"/><circle cx="16" cy="8" r="5"/>'),
   text: icon('<path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/>'),
   image: icon(

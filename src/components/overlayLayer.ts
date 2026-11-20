@@ -1,12 +1,16 @@
 import { animationAt } from "../overlay/animation";
+import { cropClipPath, pointOnPicture, visibleBox } from "../overlay/geometry";
+import { renderImageBitmap } from "../overlay/imageRenderer";
+import { keyedPicture } from "../overlay/chromaKey";
 import { motionAt } from "../overlay/motion";
 import { renderShapeBitmap } from "../overlay/shapeRenderer";
 import { renderTextBitmap } from "../overlay/textRenderer";
 import { selectClip } from "../services/editor";
+import { loadImage, peekImage } from "../services/imageCache";
 import { beginOverlayDrag, type HandleId } from "../services/overlayDrag";
 import { getState, subscribe } from "../state/store";
 import { clipDuration, clipEnd } from "../state/timelineMath";
-import type { Clip, MediaAsset } from "../types";
+import type { ChromaKey, Clip, Crop, EffectsStyle, MediaAsset } from "../types";
 import { showCanvasObjectMenu } from "./contextMenus";
 
 /**
@@ -26,7 +30,7 @@ interface Drawn {
   boxHeight: number;
 }
 
-const HANDLES: HandleId[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+const HANDLES: HandleId[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w", "rot"];
 const TEXT_HANDLES = new Set<HandleId>(["nw", "ne", "se", "sw", "e", "w"]);
 const CORNER_HANDLES = new Set<HandleId>(["nw", "ne", "se", "sw"]);
 
@@ -41,6 +45,31 @@ function pictureRect(clip: Clip, asset: MediaAsset, frameW: number, frameH: numb
   const motion = motionAt(clip, playhead - clip.start); // where its keyframes have put it right now
   const fit = Math.min(frameW / asset.width, frameH / asset.height) * move.scale * motion.scale;
   return { x: motion.x * frameW, y: motion.y * frameH, width: asset.width * fit, height: asset.height * fit };
+}
+
+/** What a picture's drawn element depends on: its file, and (when it has effects) how it is drawn. */
+function imageEffectsKey(clip: Clip, asset: MediaAsset, fx: EffectsStyle, frameW: number, frameH: number, ratio: number): string {
+  const o = clip.overlay!;
+  return JSON.stringify(["picture+effects", asset.url, fx, o.chroma, o.width, o.aspect, o.crop, frameW, frameH, ratio]);
+}
+
+/** A picture is drawn on a canvas (instead of shown directly) when it has a shadow, a glow or its background removed. */
+const drawnOnCanvas = (o: { effects: EffectsStyle; chroma: ChromaKey }): boolean => o.effects.shadow || o.effects.glow || o.chroma.enabled;
+
+/** The shadow and glow as they are right now: with keyframes their strength follows them (in steps, so it is not redrawn every frame). */
+function shownEffects(clip: Clip, playhead: number): EffectsStyle {
+  const effects = clip.overlay!.effects;
+  if (clip.keyframes.length === 0) return effects;
+  const motion = motionAt(clip, playhead - clip.start);
+  const step = (v: number) => Math.round(v * 20) / 20;
+  return { ...effects, shadowOpacity: step(motion.shadowOpacity), glowOpacity: step(motion.glowOpacity) };
+}
+
+function imageKey(clip: Clip, asset: MediaAsset | undefined, fx: EffectsStyle, frameW: number, frameH: number): string {
+  if (!asset) return "";
+  const o = clip.overlay!;
+  const withEffects = drawnOnCanvas(o) && peekImage(asset.url);
+  return withEffects ? imageEffectsKey(clip, asset, fx, frameW, frameH, window.devicePixelRatio || 1) : asset.url;
 }
 
 export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): void {
@@ -77,7 +106,8 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
         const asset = assets.find((a) => a.id === clip.assetId);
         if (!asset) return false;
         const r = pictureRect(clip, asset, bounds.width, bounds.height, playhead);
-        return Math.abs(px - r.x) <= r.width / 2 && Math.abs(py - r.y) <= r.height / 2;
+        const shown = motionAt(clip, playhead - clip.start);
+        return pointOnPicture(px, py, r, shown.crop, shown.rotation);
       });
   };
 
@@ -110,34 +140,55 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
   });
 
   /** Make the picture (canvas for text, <img> for pictures) for a clip. */
-  const draw = (clip: Clip, frameW: number, frameH: number, assets: MediaAsset[]): Drawn | null => {
+  const draw = (clip: Clip, fx: EffectsStyle, frameW: number, frameH: number, assets: MediaAsset[]): Drawn | null => {
     const overlay = clip.overlay!;
     if (clip.kind === "text" && overlay.text) {
       const ratio = window.devicePixelRatio || 1;
-      const bitmap = renderTextBitmap(overlay.text, overlay.width, frameW, frameH, ratio);
-      bitmap.canvas.style.width = `${bitmap.width}px`;
-      bitmap.canvas.style.height = `${bitmap.height}px`;
+      const bitmap = renderTextBitmap(overlay.text, overlay.width, frameW, frameH, ratio, fx);
+      bitmap.canvas.style.width = `${bitmap.canvasWidth}px`;
+      bitmap.canvas.style.height = `${bitmap.canvasHeight}px`;
       return {
         element: bitmap.canvas,
-        key: JSON.stringify([overlay.text, overlay.width, frameW, frameH, ratio]),
+        key: JSON.stringify([overlay.text, fx, overlay.width, frameW, frameH, ratio]),
         boxWidth: bitmap.width,
         boxHeight: bitmap.height,
       };
     }
     if (clip.kind === "shape" && overlay.shape) {
       const ratio = window.devicePixelRatio || 1;
-      const bitmap = renderShapeBitmap(overlay.shape, overlay.width, overlay.aspect, frameW, frameH, ratio, overlay.opacity);
-      bitmap.canvas.style.width = `${bitmap.width}px`;
-      bitmap.canvas.style.height = `${bitmap.height}px`;
+      const bitmap = renderShapeBitmap(
+        overlay.shape,
+        overlay.width,
+        overlay.aspect,
+        frameW,
+        frameH,
+        ratio,
+        overlay.shape.fillOpacity,
+        fx,
+      );
+      bitmap.canvas.style.width = `${bitmap.canvasWidth}px`;
+      bitmap.canvas.style.height = `${bitmap.canvasHeight}px`;
       return {
         element: bitmap.canvas,
-        key: JSON.stringify([overlay.shape, overlay.width, overlay.aspect, overlay.opacity, frameW, frameH, ratio]),
+        key: JSON.stringify([overlay.shape, fx, overlay.width, overlay.aspect, frameW, frameH, ratio]),
         boxWidth: bitmap.width,
         boxHeight: bitmap.height,
       };
     }
     const asset = assets.find((a) => a.id === clip.assetId);
     if (!asset) return null;
+
+    // A picture with shadow / glow is drawn on a canvas (once its pixels are loaded); others are shown directly.
+    if (drawnOnCanvas(overlay)) {
+      const ready = peekImage(asset.url);
+      if (ready) {
+        const ratio = window.devicePixelRatio || 1;
+        const bitmap = renderImageBitmap(overlay.chroma.enabled ? keyedPicture(asset.url, ready, overlay.chroma) : ready, overlay.width, overlay.aspect, frameW, frameH, ratio, overlay.crop, fx);
+        bitmap.canvas.style.width = `${bitmap.canvasWidth}px`;
+        bitmap.canvas.style.height = `${bitmap.canvasHeight}px`;
+        return { element: bitmap.canvas, key: imageEffectsKey(clip, asset, fx, frameW, frameH, ratio), boxWidth: bitmap.width, boxHeight: bitmap.height };
+      }
+    }
     const image = document.createElement("img");
     image.src = asset.url;
     image.draggable = false;
@@ -162,21 +213,35 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
       }
     }
 
-    let selectedBox: { x: number; y: number; width: number; height: number; clip: Clip } | null = null;
+    let selectedBox: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      rotation: number;
+      crop: Crop | null;
+      clip: Clip;
+    } | null = null;
 
     for (const clip of active) {
       const overlay = clip.overlay!;
+      const fx = shownEffects(clip, playhead);
       let item = drawn.get(clip.id);
+      // A picture with shadow / glow is drawn from its loaded pixels: make sure they are loading, and draw again when ready.
+      if (clip.kind === "image" && drawnOnCanvas(overlay)) {
+        const file = assets.find((x) => x.id === clip.assetId);
+        if (file && !peekImage(file.url)) void loadImage(file.url).then(() => update(), () => undefined);
+      }
       const wantedKey =
         clip.kind === "text"
-          ? JSON.stringify([overlay.text, overlay.width, frameW, frameH, window.devicePixelRatio || 1])
+          ? JSON.stringify([overlay.text, fx, overlay.width, frameW, frameH, window.devicePixelRatio || 1])
           : clip.kind === "shape"
-            ? JSON.stringify([overlay.shape, overlay.width, overlay.aspect, overlay.opacity, frameW, frameH, window.devicePixelRatio || 1])
-            : (assets.find((a) => a.id === clip.assetId)?.url ?? "");
+            ? JSON.stringify([overlay.shape, fx, overlay.width, overlay.aspect, frameW, frameH, window.devicePixelRatio || 1])
+            : imageKey(clip, assets.find((a) => a.id === clip.assetId), fx, frameW, frameH);
 
       if (!item || item.key !== wantedKey) {
         item?.element.remove();
-        const fresh = draw(clip, frameW, frameH, assets);
+        const fresh = draw(clip, fx, frameW, frameH, assets);
         if (!fresh) {
           drawn.delete(clip.id);
           continue;
@@ -203,25 +268,34 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
 
       // A picture's height follows from its width and its own shape (so it never gets squashed).
       // Text and shapes are drawn as a picture of their own size; a picture is sized here.
-      const drawnAsBitmap = clip.kind !== "image";
+      const drawnAsBitmap = clip.kind !== "image" || item.boxWidth > 0;
       const widthPx = drawnAsBitmap ? item.boxWidth : overlay.width * frameW;
       const heightPx = drawnAsBitmap ? item.boxHeight : widthPx / overlay.aspect;
       const look = animationAt(overlay.animation, playhead - clip.start, clipDuration(clip));
       const el = item.element;
-      if (clip.kind === "image") {
+      if (!drawnAsBitmap) {
         el.style.width = `${widthPx}px`;
         el.style.height = `${heightPx}px`;
       }
       const motion = motionAt(clip, playhead - clip.start); // where its keyframes have put it right now
       el.style.left = `${(motion.x + look.dx) * frameW}px`;
       el.style.top = `${(motion.y + look.dy) * frameH}px`;
-      el.style.transform = `translate(-50%, -50%) scale(${look.scale * motion.scale})`;
-      // a shape's own opacity is already drawn into its fill
-      el.style.opacity = String((clip.kind === "shape" ? 1 : overlay.opacity) * look.opacity);
+      el.style.transform = `translate(-50%, -50%) rotate(${motion.rotation}deg) scale(${look.scale * motion.scale})`;
+      el.style.opacity = String(motion.opacity * look.opacity);
       el.style.zIndex = String(clip.track + 1);
+      // (a picture drawn with effects has its crop drawn in already)
+      if (clip.kind === "image") el.style.clipPath = item.boxWidth > 0 ? "" : cropClipPath(motion.crop);
 
       if (clip.id === selectedClipId) {
-        selectedBox = { x: motion.x * frameW, y: motion.y * frameH, width: widthPx * motion.scale, height: heightPx * motion.scale, clip };
+        selectedBox = {
+          x: motion.x * frameW,
+          y: motion.y * frameH,
+          width: widthPx * motion.scale,
+          height: heightPx * motion.scale,
+          rotation: motion.rotation,
+          crop: clip.kind === "image" ? motion.crop : null,
+          clip,
+        };
       }
     }
 
@@ -229,22 +303,32 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
     if (!selectedBox) {
       const video = activeVideos(clips, playhead).find((c) => c.id === selectedClipId);
       const asset = video && assets.find((a) => a.id === video.assetId);
-      if (video && asset) selectedBox = { ...pictureRect(video, asset, frameW, frameH, playhead), clip: video };
+      if (video && asset) {
+        const shown = motionAt(video, playhead - video.start);
+        selectedBox = { ...pictureRect(video, asset, frameW, frameH, playhead), rotation: shown.rotation, crop: shown.crop, clip: video };
+      }
     }
 
     // The selection box follows the selected clip's real (not animated) place.
     if (selectedBox) {
       box.hidden = false;
-      box.style.left = `${selectedBox.x - selectedBox.width / 2}px`;
-      box.style.top = `${selectedBox.y - selectedBox.height / 2}px`;
-      box.style.width = `${selectedBox.width}px`;
-      box.style.height = `${selectedBox.height}px`;
+      // The box hugs the part of the picture that shows (after cropping) and turns around the picture's own centre.
+      const shown = visibleBox(selectedBox, selectedBox.crop ?? { left: 0, top: 0, right: 0, bottom: 0 });
+      box.style.left = `${shown.left}px`;
+      box.style.top = `${shown.top}px`;
+      box.style.width = `${shown.width}px`;
+      box.style.height = `${shown.height}px`;
+      box.style.transformOrigin = `${shown.originX}px ${shown.originY}px`;
+      box.style.transform = selectedBox.rotation ? `rotate(${selectedBox.rotation}deg)` : "";
       const kind = selectedBox.clip.kind;
       box.querySelectorAll<HTMLElement>("[data-handle]").forEach((h) => {
         const handle = h.dataset.handle as HandleId;
         // Text only stretches sideways; videos, and anything with keyframes, only scale from the corners.
         const cornersOnly = kind === "video" || selectedBox!.clip.keyframes.length > 0;
-        h.hidden = (kind === "text" && !TEXT_HANDLES.has(handle)) || (cornersOnly && !CORNER_HANDLES.has(handle));
+        h.hidden =
+          handle === "rot"
+            ? false
+            : (kind === "text" && !TEXT_HANDLES.has(handle)) || (cornersOnly && !CORNER_HANDLES.has(handle));
       });
     } else {
       box.hidden = true;

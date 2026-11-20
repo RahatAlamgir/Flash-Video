@@ -1,7 +1,7 @@
 .properties-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 10px;
 }
 
 /* Never squash the rows: the panel scrolls instead. */
@@ -9,30 +9,86 @@
   flex-shrink: 0;
 }
 
-.prop-title {
-  padding: 2px 2px 10px;
+/* ---- Top of the panel: what is selected ---- */
+.prop-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 2px 4px;
+}
+.prop-head-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+/* each kind has the colour of its clip on the timeline */
+.prop-head-video {
+  background: rgba(90, 115, 214, 0.2);
+  color: #8aa0f0;
+}
+.prop-head-text {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.prop-head-image {
+  background: rgba(35, 134, 125, 0.25);
+  color: #4ed1c4;
+}
+.prop-head-shape {
+  background: rgba(240, 163, 94, 0.2);
+  color: #f0a35e;
+}
+.prop-head-audio {
+  background: rgba(47, 143, 92, 0.25);
+  color: #6fdc9f;
+}
+.prop-head-body {
+  flex: 1;
+  min-width: 0;
+}
+.prop-head-name {
   font-weight: 600;
   font-size: 14px;
-  line-height: 1.35;
+  line-height: 1.3;
   /* Show the whole file name, wrapping onto more lines if it is long. */
   white-space: normal;
   overflow-wrap: anywhere;
   user-select: text;
 }
+.prop-head-meta {
+  margin-top: 1px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
 
+/* ---- Each block is a card ---- */
 .prop-section {
-  padding: 12px 0;
-  border-top: 1px solid var(--border);
+  padding: 10px 12px 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-2);
 }
 /* Click a title to minimize the block. */
 .prop-section h3 {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
   cursor: pointer;
   user-select: none;
 }
-.prop-section h3::before {
+.prop-section h3::after {
   content: "";
   width: 6px;
   height: 6px;
@@ -40,9 +96,10 @@
   border-bottom: 2px solid currentColor;
   transform: rotate(45deg) translateY(-2px);
   transition: transform 0.12s;
+  opacity: 0.7;
 }
 .prop-section h3:hover {
-  color: var(--text-dim);
+  color: var(--text);
 }
 .prop-section h3:focus-visible {
   outline: 1px solid var(--accent);
@@ -50,42 +107,43 @@
   border-radius: 3px;
 }
 .prop-section.is-collapsed {
-  padding-bottom: 4px;
+  padding-bottom: 10px;
 }
 .prop-section.is-collapsed h3 {
   margin-bottom: 0;
 }
-.prop-section.is-collapsed h3::before {
+.prop-section.is-collapsed h3::after {
   transform: rotate(-45deg);
 }
 .prop-section.is-collapsed > :not(h3) {
   display: none;
 }
 
-.prop-section h3 {
-  margin-bottom: 10px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
+/* ---- Rows: a label on the left, the control on the right ---- */
 .field {
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: 84px 1fr;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   color: var(--text-dim);
 }
+/* A slider row: label, slider, value (and the keyframe diamond when it has one) */
 .field-slider {
-  grid-template-columns: 1fr;
-  gap: 4px;
+  grid-template-columns: 96px 1fr 40px;
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 .field-slider span {
-  display: flex;
-  justify-content: space-between;
+  display: contents;
+}
+.field-slider .slider {
+  order: 2;
+  min-width: 0;
 }
 .field-slider b,
 .field-note b {
@@ -93,23 +151,21 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.field-slider b {
+  order: 3;
+  text-align: right;
+}
 .field-note {
   color: var(--text-faint);
   font-size: 12px;
 }
-
-.prop-tag {
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: rgba(62, 190, 130, 0.2);
-  color: #5ddc9a;
-  font-size: 11px;
-  font-weight: 600;
-  vertical-align: middle;
+.prop-section .field-note {
+  margin: 0 0 10px;
+  line-height: 1.5;
 }
+
 .prop-section .btn-small {
-  margin: 2px 0 8px;
+  margin: 2px 0 10px;
 }
 
 .text-input {
@@ -121,43 +177,132 @@
   font-family: inherit;
 }
 .color-input {
-  width: 44px;
-  height: 28px;
+  justify-self: start;
+  width: 40px;
+  height: 26px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg-0);
   cursor: pointer;
 }
-.check-row {
-  display: flex;
-  gap: 18px;
-}
 
+/* ---- Switches (yes / no settings) ---- */
 .check {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  min-height: 26px;
   margin-bottom: 10px;
   color: var(--text-dim);
   cursor: pointer;
 }
 .check input {
-  accent-color: var(--accent);
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 17px;
+  margin: 0;
+  border-radius: 9px;
+  background: var(--bg-3);
+  border: 1px solid #3a4152;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.check input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 0.12s, background 0.12s;
+}
+.check input:checked {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.check input:checked::after {
+  background: #fff;
+  transform: translateX(13px);
+}
+.check:hover span {
+  color: var(--text);
+}
+.check-row {
+  display: flex;
+  gap: 18px;
+}
+
+/* ---- Button groups (bold / italic, alignment) ---- */
+.seg-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.seg {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-0);
+}
+.seg-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
   cursor: pointer;
 }
-.prop-section .field-note {
-  margin-top: 4px;
-  line-height: 1.5;
+.seg-btn + .seg-btn {
+  border-left: 1px solid var(--border);
+}
+.seg-btn:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.seg-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ---- Shape picker ---- */
+.shape-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.shape-grid .seg-btn {
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-0);
+}
+.shape-grid .seg-btn + .seg-btn {
+  border-left: 1px solid var(--border);
+}
+.shape-grid .seg-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .prop-list {
   display: grid;
   grid-template-columns: 74px 1fr;
   gap: 6px 8px;
-  margin: 0;
+  margin: 0 0 6px;
 }
 .prop-list dt {
   color: var(--text-faint);
@@ -175,17 +320,17 @@
   text-align: left;
 }
 
-/* Keyframes list in the Motion block */
+/* ---- Keyframes list in the Motion block ---- */
 .kf-toggle {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 2px;
   justify-content: center;
 }
 .kf-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 6px;
+  gap: 4px;
+  margin: 8px 0 6px;
 }
 .kf-row {
   display: flex;
@@ -195,10 +340,10 @@
 }
 .kf-go {
   flex: 1;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg-2);
+  border-radius: 6px;
+  background: var(--bg-0);
   color: var(--text);
   text-align: left;
   font-size: 12px;
@@ -207,3 +352,4 @@
 .kf-go:hover {
   border-color: var(--accent);
 }
+

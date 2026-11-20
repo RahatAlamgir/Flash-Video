@@ -48,6 +48,25 @@ img.overlay-item {
 .sel-handle-s { left: 50%; top: 100%; cursor: ns-resize; }
 .sel-handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
 .sel-handle-w { left: 0; top: 50%; cursor: ew-resize; }
+/* The turn handle: a round knob above the box on a short stem */
+.sel-handle-rot {
+  left: 50%;
+  top: -26px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  cursor: grab;
+}
+.sel-handle-rot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 1.5px;
+  height: 14px;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
 
 /* Handles outside the canvas edge: drag to resize the canvas */
 .canvas-handle {

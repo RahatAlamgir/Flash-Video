@@ -2,6 +2,7 @@ import { addClipFromAsset, removeAsset, selectAsset } from "../services/editor";
 import { pickAndImport } from "../services/mediaImport";
 import { beginAssetDrag } from "../services/timelineDrag";
 import { getState, subscribe } from "../state/store";
+import type { MediaAsset } from "../types";
 import { icons } from "../ui/icons";
 import { clamp, escapeHtml, query } from "../utils/dom";
 import { formatTime } from "../utils/format";
@@ -102,6 +103,11 @@ export function mountMediaPanel(root: HTMLElement): void {
     if (card) addClipFromAsset(card.dataset.id!);
   });
 
+  let renderedKey = "";
+  /** What a card says while its preview copy is being made (the player can't play every format). */
+  const progressText = (a: MediaAsset) =>
+    a.preview === "failed" ? "Preview failed" : `Preparing preview ${Math.round(a.previewProgress * 100)}%`;
+
   const render = () => {
     const { assets, selectedAssetId } = getState();
     if (assets.length === 0) {
@@ -109,27 +115,44 @@ export function mountMediaPanel(root: HTMLElement): void {
         <div class="empty-state">
           ${icons.film}
           <p>No media yet</p>
-          <span>Click + or drop MP4 videos and pictures anywhere in the window.</span>
+          <span>Click + or drop videos, sounds and pictures anywhere in the window.</span>
         </div>`;
       return;
     }
+    // Rebuild the cards only when something other than the preview's progress changed (progress ticks often).
+    const key = JSON.stringify([selectedAssetId, assets.map((a) => [a.id, a.url, a.kind, a.name, a.width, a.height, a.preview])]);
+    if (key === renderedKey) {
+      assets.forEach((a) => {
+        const badge = list.querySelector<HTMLElement>(`[data-progress-for="${a.id}"]`);
+        if (badge) badge.textContent = progressText(a);
+      });
+      return;
+    }
+    renderedKey = key;
     list.innerHTML = assets
       .map((a) => {
         const length = a.kind === "image" ? "Picture" : formatTime(a.duration);
-        const details = `${a.name}\n${a.width}×${a.height} · ${length}`;
+        const size = a.kind === "audio" ? "Sound" : `${a.width}×${a.height}`;
+        const details = `${a.name}\n${size} · ${length}`;
+        // Pictures and playable videos show a thumbnail; sounds and videos still being prepared show an icon.
+        const thumb =
+          a.kind === "image"
+            ? `<img src="${a.url}" alt="" />`
+            : a.kind === "video" && a.url
+              ? `<video src="${a.url}#t=0.1" preload="metadata" muted></video>`
+              : `<div class="media-thumb-icon">${a.kind === "audio" ? icons.sound : icons.film}</div>`;
+        const status =
+          a.preview === "ready" ? "" : `<span class="media-status${a.preview === "failed" ? " is-failed" : ""}" data-progress-for="${a.id}">${progressText(a)}</span>`;
         return `
         <div class="media-card ${a.id === selectedAssetId ? "is-selected" : ""}" data-id="${a.id}" title="${escapeHtml(details)}">
           <div class="media-thumb">
-            ${
-              a.kind === "image"
-                ? `<img src="${a.url}" alt="" />`
-                : `<video src="${a.url}#t=0.1" preload="metadata" muted></video>`
-            }
+            ${thumb}
             <span class="media-duration">${length}</span>
+            ${status}
           </div>
           <div class="media-info">
             <span class="media-name">${escapeHtml(a.name)}</span>
-            <span class="media-meta">${a.width}×${a.height}</span>
+            <span class="media-meta">${size}</span>
           </div>
           <div class="media-actions">
             <button class="icon-btn" data-action="add" title="Add to timeline">${icons.plus}</button>

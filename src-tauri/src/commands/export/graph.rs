@@ -5,8 +5,12 @@
 //! then by start time). Each clip is its own `-ss/-t/-i` input, so FFmpeg jumps straight
 //! to the used part of a long file instead of decoding it from the beginning.
 
+use super::animation::Anim;
+use super::chain::Chain;
 use super::keyframes;
+use super::look::Look;
 use super::overlay_graph;
+use super::picture::picture_steps;
 use super::request::{ExportClip, ExportOverlay, ExportRequest, Keyframe};
 
 /// One thing drawn on the timeline: a video clip or a text/image overlay.
@@ -87,53 +91,14 @@ pub fn build(request: &ExportRequest, items: &[Item], audio: &[ClipAudio]) -> Gr
             // A video clip: change speed, fit into the frame at the chosen size, move to its time,
             // and lay it on top at the chosen position. The size is "fit the frame" x `zoom`.
             Item::Video(clip) => {
-                // With keyframes the size changes every frame (`t` is the time since the clip began) and
-                // the middle of the picture moves with the time in the whole video.
-                let keyed = !clip.keyframes.is_empty();
-                let zoom = if keyed {
-                    format!("({}*{})", num(clip.zoom), keyframes::track(&Keyframe::scales(&clip.keyframes), "t", 0.0))
-                } else {
-                    num(clip.zoom)
-                };
-                let (centre_x, centre_y) = if keyed {
-                    (
-                        keyframes::track(&Keyframe::xs(&clip.keyframes), "t", clip.start),
-                        keyframes::track(&Keyframe::ys(&clip.keyframes), "t", clip.start),
-                    )
-                } else {
-                    (num(clip.pos_x * f64::from(w)), num(clip.pos_y * f64::from(h)))
-                };
-                let eval = if keyed { ":eval=frame" } else { "" };
-                let fit = format!("min({w}/iw,{h}/ih)*{zoom}");
-                // See-through videos need a transparency channel, so they go through rgba and back.
-                let color = if clip.opacity < 0.999 {
-                    format!("format=rgba,colorchannelmixer=aa={},format=yuva420p", num(clip.opacity))
-                } else {
-                    "format=yuv420p".to_owned()
-                };
-                // (A pixel-format step right after a per-frame scale makes FFmpeg stop resizing, so with
-                // keyframes the format step goes before the scale.)
-                let (before, after) = if keyed { (format!("{color},"), String::new()) } else { (String::new(), format!("{color},")) };
-                parts.push(format!(
-                    "[{i}:v]setpts=(PTS-STARTPTS)/{speed},fps={fps},{before}\
-                     scale=w='max(2,round(iw*{fit}/2)*2)':h='max(2,round(ih*{fit}/2)*2)'{eval},\
-                     setsar=1,{after}setpts=PTS+{start}/TB[v{i}]",
-                    speed = num(clip.speed),
-                    start = num(clip.start),
-                ));
-                parts.push(format!(
-                    "[base{i}][v{i}]overlay=x='{cx}-w/2':y='{cy}-h/2':eof_action=pass:enable='between(t,{},{})'[base{}]",
-                    num(clip.start),
-                    num(clip.end()),
-                    i + 1,
-                    cx = centre_x,
-                    cy = centre_y,
-                ));
+                let (video_lines, overlay_line) = video_graph(i, clip, w, h, fps);
+                parts.extend(video_lines);
+                parts.push(overlay_line);
             }
             // Text or an image: size, fades and zoom, then placed (and slid) onto the frame.
             Item::Overlay(overlay) => {
                 let (x, y) = overlay_graph::position(overlay, w, h);
-                parts.push(format!("[{i}:v]{}[v{i}]", overlay_graph::stream_filters(overlay)));
+                parts.extend(overlay_graph::stream_graph(i, overlay));
                 parts.push(format!(
                     "[base{i}][v{i}]overlay=x='{x}':y='{y}':eof_action=pass:enable='between(t,{},{})'[base{}]",
                     num(overlay.start),
@@ -173,6 +138,133 @@ pub fn build(request: &ExportRequest, items: &[Item], audio: &[ClipAudio]) -> Gr
     Graph { filter: parts.join(";"), video_label: "[vout]", audio_label }
 }
 
+/// The graph lines for one video clip: the clip's own stream down to `[v{i}]`, and the line that lays it on the
+/// canvas `[base{i}]` (making `[base{i+1}]`).
+///
+/// Order of the picture steps: speed -> in-between frames -> frame rate -> clean-up -> crop / turn / fades /
+/// opacity / shadow (see picture.rs) -> size -> shift to the clip's start time.
+fn video_graph(i: usize, clip: &ExportClip, w: u32, h: u32, fps: u32) -> (Vec<String>, String) {
+    let look = &clip.look;
+    let anim = Anim {
+        in_kind: &look.anim_in,
+        in_duration: look.anim_in_duration,
+        out_kind: &look.anim_out,
+        out_duration: look.anim_out_duration,
+        start: clip.start,
+        duration: clip.duration(),
+    };
+
+    // The size is "fit the frame" x `zoom`. Keyframes and zoom / pop animations change it every frame
+    // (`t` is the time since the clip began) while the middle of the picture moves with the time in the whole video.
+    let mut factors: Vec<String> = Vec::new();
+    if !clip.keyframes.is_empty() {
+        factors.push(keyframes::track(&Keyframe::scales(&clip.keyframes), "t", 0.0));
+    }
+    factors.extend(anim.scale_exprs());
+    let changing = !factors.is_empty();
+    let zoom = if changing { format!("({}*{})", num(clip.zoom), factors.join("*")) } else { num(clip.zoom) };
+    let (centre_x, centre_y) = if clip.keyframes.is_empty() {
+        (num(clip.pos_x * f64::from(w)), num(clip.pos_y * f64::from(h)))
+    } else {
+        (
+            keyframes::track(&Keyframe::xs(&clip.keyframes), "t", clip.start),
+            keyframes::track(&Keyframe::ys(&clip.keyframes), "t", clip.start),
+        )
+    };
+    let (slide_x, slide_y) = anim.offset_exprs(f64::from(w), f64::from(h));
+    let eval = if changing { ":eval=frame" } else { "" };
+
+    // The picture's own size in the file keeps turning, cropping and shadows from changing how big it is drawn.
+    let (src_w, src_h) = (look.src_width, look.src_height);
+    let known = src_w > 0 && src_h > 0;
+    let fit = if known {
+        format!("min({w}/{src_w},{h}/{src_h})*{zoom}")
+    } else {
+        format!("min({w}/iw,{h}/ih)*{zoom}")
+    };
+    let to_source = if known { 1.0 / (f64::min(f64::from(w) / f64::from(src_w), f64::from(h) / f64::from(src_h)) * clip.zoom) } else { 0.0 };
+
+    let mut chain = Chain::new(&format!("{i}:v"), &format!("c{i}"));
+    chain.push(format!("setpts=(PTS-STARTPTS)/{}", num(clip.speed)));
+    if look.smooth_slow && clip.speed < 0.999 {
+        chain.push(format!("minterpolate=fps={fps}")); // makes the in-between frames of slow motion
+    }
+    chain.push(format!("fps={fps}"));
+    enhance_steps(&mut chain, look, &clip.keyframes);
+    picture_steps(&mut chain, look, clip.opacity, &clip.keyframes, &anim, None, to_source, true);
+    chain.push(format!("scale=w='max(2,round(iw*{fit}/2)*2)':h='max(2,round(ih*{fit}/2)*2)'{eval}"));
+    chain.push("setsar=1");
+    chain.push(format!("setpts=PTS+{}/TB", num(clip.start)));
+    let lines = chain.finish(&format!("v{i}"));
+
+    let overlay = format!(
+        "[base{i}][v{i}]overlay=x='{centre_x}-w/2{slide_x}':y='{centre_y}-h/2{slide_y}':eof_action=pass:enable='between(t,{},{})'[base{}]",
+        num(clip.start),
+        num(clip.end()),
+        i + 1
+    );
+    (lines, overlay)
+}
+
+/// Picture clean-up: noise removal, sharpening, then brightness / contrast / colour. Done on the picture at its
+/// own size, before it is scaled, so it works with the most detail. With keyframes, sharpness, brightness, contrast
+/// and colour follow them (noise removal is a fixed level).
+fn enhance_steps(chain: &mut Chain, look: &Look, keys: &[Keyframe]) {
+    match look.denoise_video {
+        1 => chain.push("hqdn3d=2:1.5:3:2.25"),
+        2 => chain.push("hqdn3d=4:3:6:4.5"),
+        3 => chain.push("hqdn3d=8:6:12:9"),
+        _ => {}
+    }
+
+    // Each value: the fixed one, or (with keyframes) the first key's value plus an expression when it changes.
+    let value = |fixed: f64, f: fn(&Keyframe) -> f64| -> (f64, Option<Vec<(f64, f64)>>) {
+        if keys.is_empty() {
+            return (fixed, None);
+        }
+        let track = Keyframe::track_of(keys, f);
+        let moves = keyframes::varies(&track);
+        (f(&keys[0]), moves.then_some(track))
+    };
+    let (sharpen, sharpen_track) = value(look.sharpen, |k| k.sharpen);
+    let (brightness, brightness_track) = value(look.brightness, |k| k.brightness);
+    let (contrast, contrast_track) = value(look.contrast, |k| k.contrast);
+    let (saturation, saturation_track) = value(look.saturation, |k| k.saturation);
+
+    // Sharpening: a fixed strength, or the sharpened picture blended with the plain one by a changing amount.
+    if let Some(track) = &sharpen_track {
+        let top = track.iter().map(|(_, v)| *v).fold(0.0_f64, f64::max);
+        if top > 0.001 {
+            chain.flush();
+            let (plain, sharp, sharpened, out) = (chain.fresh(), chain.fresh(), chain.fresh(), chain.fresh());
+            let from = chain.label.clone();
+            let weight: Vec<(f64, f64)> = track.iter().map(|(t, v)| (*t, v / top)).collect();
+            chain.parts.push(format!("[{from}]split[{plain}][{sharp}]"));
+            chain.parts.push(format!("[{sharp}]unsharp=5:5:{}:5:5:0[{sharpened}]", num(top * 1.5)));
+            chain.parts.push(format!("[{plain}][{sharpened}]blend=all_expr='A*(1-({w}))+B*({w})'[{out}]", w = keyframes::track(&weight, "T", 0.0)));
+            chain.label = out;
+        }
+    } else if sharpen > 0.001 {
+        chain.push(format!("unsharp=5:5:{}:5:5:0", num(sharpen * 1.5)));
+    }
+
+    let moving = brightness_track.is_some() || contrast_track.is_some() || saturation_track.is_some();
+    let expr = |fixed: f64, track: &Option<Vec<(f64, f64)>>| match track {
+        Some(t) => keyframes::track(t, "t", 0.0),
+        None => num(fixed),
+    };
+    if moving {
+        chain.push(format!(
+            "eq=brightness='{}':contrast='{}':saturation='{}':eval=frame",
+            expr(brightness, &brightness_track),
+            expr(contrast, &contrast_track),
+            expr(saturation, &saturation_track)
+        ));
+    } else if brightness.abs() > 0.001 || (contrast - 1.0).abs() > 0.001 || (saturation - 1.0).abs() > 0.001 {
+        chain.push(format!("eq=brightness={}:contrast={}:saturation={}", num(brightness), num(contrast), num(saturation)));
+    }
+}
+
 /// All the sound processing for one clip, in the order it should happen:
 /// clean the source (rumble, noise, loudness) -> change speed -> volume -> fades -> mix format -> delay.
 fn audio_filters(clip: &ExportClip, noise_floor_db: f64) -> Vec<String> {
@@ -198,7 +290,16 @@ fn audio_filters(clip: &ExportClip, noise_floor_db: f64) -> Vec<String> {
     }
 
     filters.extend(atempo_filters(clip.speed));
-    filters.push(format!("volume={}", num(clip.volume)));
+    // With keyframes the volume follows them (re-worked for every bit of sound, from the time since the clip began);
+    // if it is the same in all of them, that is just one fixed volume.
+    let volumes = Keyframe::track_of(&clip.keyframes, |k| k.volume);
+    if clip.keyframes.is_empty() {
+        filters.push(format!("volume={}", num(clip.volume)));
+    } else if keyframes::varies(&volumes) {
+        filters.push(format!("volume=volume='{}':eval=frame", keyframes::track(&volumes, "t", 0.0)));
+    } else {
+        filters.push(format!("volume={}", num(volumes[0].1)));
+    }
 
     // Fades live on the clip's own timeline; keep them inside the clip and apart from each other.
     let duration = clip.duration();
@@ -269,6 +370,7 @@ mod tests {
             zoom: 1.0,
             opacity: 1.0,
             keyframes: vec![],
+            look: Look::default(),
             audio_only: false,
             mute_audio: false,
         }
@@ -310,6 +412,7 @@ mod tests {
             image_path: None,
             png_base64: Some("AAAA".into()),
             keyframes: vec![],
+            look: Look::default(),
         }
     }
 
@@ -387,7 +490,7 @@ mod tests {
         assert_eq!(kinds, [false, true, false], "the text (track 1) sits between the two clips");
 
         let graph = build(&req, &items, &[sound(), sound(), sound()]);
-        assert!(graph.filter.contains("[1:v]format=rgba,fade=t=in:st=0:d=0.5:alpha=1,setpts=PTS+1/TB,format=yuva420p[v1]"));
+        assert!(graph.filter.contains("[1:v]format=rgba,fade=t=in:st=0:d=0.5:alpha=1,format=yuva420p,setpts=PTS+1/TB[v1]"));
         assert!(graph.filter.contains("overlay=x='640-w/2':y='360-h/2':eof_action=pass:enable='between(t,1,4)'[base2]"));
         // Only the two video clips have sound (plus the silent track they are mixed onto).
         assert!(graph.filter.contains("amix=inputs=3"));
@@ -410,12 +513,71 @@ mod tests {
     }
 
     #[test]
+    fn every_new_setting_ends_up_in_the_filter_graph() {
+        let request: ExportRequest = serde_json::from_str(
+            r#"{"outputPath":"x.mp4","format":"mp4","width":1280,"height":720,"fps":30,"crf":23,"encoder":"cpu","overlays":[],
+            "clips":[{"path":"a.mkv","track":0,"start":2,"inPoint":0,"outPoint":10,"speed":0.5,"volume":1,
+              "keyframes":[{"t":0,"x":640,"y":360,"scale":1,"rotation":0,"opacity":1,"volume":1,"crop":{"left":0.1},"sharpen":0.4,"contrast":1.1},
+                           {"t":4,"x":700,"y":360,"scale":1,"rotation":40,"opacity":0,"volume":0,"crop":{"left":0.4},"sharpen":0.4,"contrast":1.1}],
+              "look":{"rotation":15,"crop":{"left":0.1},
+                "animIn":"fade","animInDuration":1,
+                "effects":{"shadow":true,"shadowBlur":8,"shadowDistance":10,"glow":true,"glowSize":6},
+                "srcWidth":1280,"srcHeight":720,"denoiseVideo":2,"sharpen":0.4,"contrast":1.1,"smoothSlow":true}}]}"#,
+        )
+        .unwrap();
+        request.validate().unwrap();
+        let items = sorted_items(&request);
+        let graph = build(&request, &items, &[sound()]).filter;
+        for part in [
+            "minterpolate=fps=30",
+            "hqdn3d=4:3:6:4.5",
+            "unsharp=5:5:0.6:5:5:0",
+            "eq=brightness=0:contrast=1.1:saturation=1",
+            "gte(X,W*((0.1+(0.3)*",
+            "rotate=a='(0+(0.698132)*",
+            "fade=t=in:st=0:d=1:alpha=1",
+            "split=4",
+            "blend=c0_expr=A:c1_expr=A:c2_expr=A:c3_expr='A*(",
+            "min(1280/1280,720/720)*(1*",
+            "volume=volume='",
+            ":eval=frame",
+        ] {
+            let wanted = if part == ":eval=frame" { "volume=volume=" } else { part };
+            assert!(graph.contains(wanted), "missing {part} in {graph}");
+        }
+        // the picture steps all come before the final scale (a pixel-format step after a per-frame scale stops it resizing)
+        let scale = graph.find("scale=w='max(2,round(iw*").expect("scale");
+        for early in ["gte(X,", "rotate=", "fade=", "blend=", "hqdn3d="] {
+            assert!(graph.find(early).unwrap() < scale, "{early} must come before the scale: {graph}");
+        }
+    }
+
+    #[test]
+    fn enhance_values_follow_the_keyframes() {
+        use super::super::request::Keyframe;
+        let mut c = clip(0, 0.0, 0.0, 6.0, 1.0);
+        let mut a = Keyframe::at(0.0, 640.0, 360.0, 1.0);
+        let mut b = Keyframe::at(2.0, 640.0, 360.0, 1.0);
+        a.brightness = -0.2;
+        b.brightness = 0.2;
+        a.sharpen = 0.0;
+        b.sharpen = 1.0;
+        c.keyframes = vec![a, b];
+        let request = request(vec![c]);
+        let graph = build(&request, &sorted_items(&request), &[sound()]).filter;
+        assert!(graph.contains("eq=brightness='"), "{graph}");
+        assert!(graph.contains(":contrast='1':saturation='1':eval=frame") || graph.contains(":eval=frame"), "{graph}");
+        // sharpened picture mixed with the plain one
+        assert!(graph.contains("unsharp=5:5:1.5:5:5:0") && graph.contains("blend=all_expr="), "{graph}");
+    }
+
+    #[test]
     fn keyframes_move_and_resize_a_video_over_time() {
         use super::super::request::Keyframe;
         let mut c = clip(0, 2.0, 0.0, 6.0, 1.0);
         c.keyframes = vec![
-            Keyframe { t: 1.0, x: 320.0, y: 360.0, scale: 1.0 },
-            Keyframe { t: 4.0, x: 960.0, y: 360.0, scale: 0.5 },
+            Keyframe::at(1.0, 320.0, 360.0, 1.0),
+            Keyframe::at(4.0, 960.0, 360.0, 0.5),
         ];
         let req = request(vec![c]);
         let graph = build(&req, &sorted_items(&req), &[sound()]);
@@ -433,7 +595,7 @@ mod tests {
     #[test]
     fn bad_keyframes_are_rejected() {
         use super::super::request::Keyframe;
-        let key = |t: f64, scale: f64| Keyframe { t, x: 1.0, y: 1.0, scale };
+        let key = |t: f64, scale: f64| Keyframe::at(t, 1.0, 1.0, scale);
         let with = |keys: Vec<Keyframe>| {
             let mut c = clip(0, 0.0, 0.0, 5.0, 1.0);
             c.keyframes = keys;
@@ -444,6 +606,13 @@ mod tests {
         assert!(!with(vec![key(1.0, 1.0), key(1.0, 1.0)]), "same moment twice");
         assert!(!with(vec![key(0.0, 0.0)]), "no size");
         assert!(!with(vec![key(f64::NAN, 1.0)]));
+        let mut loud = key(0.0, 1.0);
+        loud.volume = 1.5;
+        assert!(!with(vec![loud]), "volume above 100%");
+        let mut gone = key(0.0, 1.0);
+        gone.crop.left = 0.7;
+        gone.crop.right = 0.5;
+        assert!(!with(vec![gone]), "a crop must leave part of the picture");
     }
 
     #[test]

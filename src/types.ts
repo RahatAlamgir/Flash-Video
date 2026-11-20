@@ -1,17 +1,26 @@
-export type AssetKind = "video" | "image";
+export type AssetKind = "video" | "image" | "audio";
 
 /** A video or picture the user imported into the media library. */
 export interface MediaAsset {
   id: string;
   /** Pictures have no real length; they get a very long one so they can be stretched on the timeline. */
   kind: AssetKind;
-  /** Does the file have a sound track? (Always false for pictures.) */
+  /** Does the file have a sound track? (Always false for pictures; always true for sound files.) */
   hasAudio: boolean;
   name: string;
   /** Absolute path on disk. */
   path: string;
-  /** URL the player can load (asset:// protocol). */
+  /**
+   * URL the player can load (asset:// protocol). For videos the player can't play directly this points to the
+   * smaller copy made for the preview (empty while it is still being made). The export always uses `path`.
+   */
   url: string;
+  /** Frames per second of a video (0 when unknown). */
+  fps: number;
+  /** Videos in formats the player can't play get a preview copy made in the background. */
+  preview: "ready" | "making" | "failed";
+  /** While the preview copy is being made: how far along it is, 0 to 1. */
+  previewProgress: number;
   /** Length in seconds. */
   duration: number;
   width: number;
@@ -40,7 +49,7 @@ export interface AudioSettings {
  */
 export type ClipKind = "video" | "text" | "image" | "audio" | "shape";
 
-/** Where a video's picture sits in the frame and how big it is. */
+/** Where a video's picture sits in the frame, how big it is, and how it looks. */
 export interface VideoTransform {
   /** Centre of the picture as a fraction of the frame (0.5 = middle). */
   x: number;
@@ -49,6 +58,50 @@ export interface VideoTransform {
   scale: number;
   /** 1 = solid, 0 = invisible. */
   opacity: number;
+  /** Degrees clockwise. */
+  rotation: number;
+  crop: Crop;
+  /** How it comes in and goes out (these are its transitions). */
+  animation: AnimationSettings;
+  effects: EffectsStyle;
+  enhance: EnhanceSettings;
+  /** Background removal (one colour). */
+  chroma: ChromaKey;
+}
+
+/** Remove one colour from a picture (a green screen): pixels close to it become see-through. */
+export interface ChromaKey {
+  enabled: boolean;
+  /** The colour to remove, as #rrggbb. */
+  color: string;
+  /** How far from the colour still counts as it, 0 to 1. */
+  similarity: number;
+  /** Soft edge: how gradually the picture turns see-through, 0 to 1. */
+  softness: number;
+}
+
+/** Edges cut away from a picture, each as a fraction of it (0 to 0.9). */
+export interface Crop {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Picture clean-up for videos. Colour changes show in the preview; noise removal and sharpening only in the export. */
+export interface EnhanceSettings {
+  /** Picture noise removal: 0 off, 1 light, 2 medium, 3 strong. */
+  denoise: 0 | 1 | 2 | 3;
+  /** 0 to 1 */
+  sharpen: number;
+  /** -1 to 1 (0 = unchanged) */
+  brightness: number;
+  /** 0 to 2 (1 = unchanged) */
+  contrast: number;
+  /** 0 to 3 (1 = unchanged) */
+  saturation: number;
+  /** Slow motion: make in-between frames so it is smooth instead of stuttering (slower to export). */
+  smoothSlow: boolean;
 }
 
 export type AnimationKind = "none" | "fade" | "slide-left" | "slide-right" | "slide-up" | "slide-down" | "zoom" | "pop";
@@ -79,12 +132,46 @@ export interface TextStyle {
   backgroundColor: string;
 }
 
-export type ShapeKind = "rectangle" | "rounded" | "ellipse" | "triangle" | "star";
+export type ShapeKind =
+  | "rectangle"
+  | "rounded"
+  | "ellipse"
+  | "triangle"
+  | "star"
+  | "diamond"
+  | "hexagon"
+  | "heart"
+  | "plus"
+  | "arrow-right"
+  | "arrow-left"
+  | "arrow-up"
+  | "arrow-down";
+
+/** Shadow and glow around a text or shape. Sizes are fractions of the frame height (0.01 = 1%). */
+export interface EffectsStyle {
+  shadow: boolean;
+  shadowColor: string;
+  /** 0 to 1 */
+  shadowOpacity: number;
+  shadowBlur: number;
+  /** How far the shadow is moved away from the object. */
+  shadowDistance: number;
+  /** Which way it falls, in degrees (0 = right, 90 = down). */
+  shadowAngle: number;
+  glow: boolean;
+  glowColor: string;
+  /** 0 to 1: how strong the glow is. */
+  glowOpacity: number;
+  /** How far the glow reaches. */
+  glowSize: number;
+}
 
 /** How a drawn shape looks. Its size is the overlay's width and aspect. */
 export interface ShapeStyle {
   kind: ShapeKind;
   fillColor: string;
+  /** How solid the fill is, 0 to 1 (the border has its own opacity, and the whole shape has Appearance > Opacity). */
+  fillOpacity: number;
   /** The outline is off until the user turns it on. */
   border: boolean;
   borderColor: string;
@@ -108,16 +195,24 @@ export interface OverlayProps {
   aspect: number;
   /** 0 to 1 */
   opacity: number;
+  /** Degrees clockwise. */
+  rotation: number;
+  /** Pictures only. */
+  crop: Crop;
   animation: AnimationSettings;
   /** Only for text clips. */
   text: TextStyle | null;
   /** Only for shape clips. */
   shape: ShapeStyle | null;
+  /** Shadow and glow (used by text and shapes). */
+  effects: EffectsStyle;
+  /** Pictures only: background removal (one colour). */
+  chroma: ChromaKey;
 }
 
 /**
- * A stop on an object's path. Between two keyframes the object glides from one to the next.
- * Before the first and after the last it stays put.
+ * One moment of a clip: where it is, how big, turned, see-through, how loud and how it is cropped, all together.
+ * Between two keyframes everything glides from one to the next. Before the first and after the last it stays put.
  */
 export interface Keyframe {
   /** Seconds after the clip's start (timeline seconds, so speed does not change it). */
@@ -127,6 +222,21 @@ export interface Keyframe {
   y: number;
   /** Size multiplier on top of the object's own size (1 = its normal size). */
   scale: number;
+  /** Degrees clockwise. */
+  rotation: number;
+  /** 0 to 1 */
+  opacity: number;
+  /** 0 to 1 (videos and sounds). */
+  volume: number;
+  crop: Crop;
+  /** Strength of the shadow and of the glow (videos), so they can fade in or out. */
+  shadowOpacity: number;
+  glowOpacity: number;
+  /** Clean-up of a video's picture: sharpness 0..1, brightness -1..1, contrast 0..2, colour 0..3. */
+  sharpen: number;
+  brightness: number;
+  contrast: number;
+  saturation: number;
 }
 
 /** A piece of an asset placed on the timeline. */
@@ -154,7 +264,7 @@ export interface Clip {
   /** Volume from 0 to 1. */
   volume: number;
   audio: AudioSettings;
-  /** Where the object is at different moments (video, text, picture and shape clips). Empty = stays where it is. */
+  /** The clip at different moments (position, size, turn, opacity, volume, crop). Empty = it just has its fixed settings. */
   keyframes: Keyframe[];
 }
 

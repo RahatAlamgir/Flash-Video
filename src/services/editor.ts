@@ -10,7 +10,7 @@ import {
   neighborLimits,
   resolvePlacement,
 } from "../state/timelineMath";
-import { DEFAULT_TRANSFORM, MAX_OVERLAY_SECONDS } from "../overlay/defaults";
+import { MAX_OVERLAY_SECONDS, newTransform } from "../overlay/defaults";
 import { DEFAULT_AUDIO } from "../state/audio";
 import { motionAt } from "../overlay/motion";
 import type { AudioSettings, Clip, MediaAsset } from "../types";
@@ -66,12 +66,14 @@ export function addClipFromAsset(assetId: string, placement?: Placement): void {
   const snap = placement?.snap ?? 0;
   const start = resolvePlacement(clips, track, desiredStart, asset.duration, undefined, snap, snapTargets(snap));
 
+  // A sound file becomes a sound clip (green): no picture, so no position or look.
+  const isSound = asset.kind === "audio";
   const clip: Clip = {
     id: crypto.randomUUID(),
-    kind: "video",
+    kind: isSound ? "audio" : "video",
     assetId,
     overlay: null,
-    transform: { ...DEFAULT_TRANSFORM },
+    transform: isSound ? null : newTransform(),
     audioDetached: false,
     keyframes: [],
     track,
@@ -184,8 +186,15 @@ export function trimClipEdge(clipId: string, edge: "in" | "out", sourceTime: num
   }
   // Trimming the front moves the clip's start, but the picture keeps its moments: keyframe times follow.
   const shift = start - clip.start;
-  const keyframes = shift === 0 ? clip.keyframes : clip.keyframes.map((k) => ({ ...k, time: k.time - shift }));
-  setState({ clips: clips.map((c) => (c.id === clipId ? { ...c, inPoint, outPoint, start, keyframes } : c)) });
+  const moved = <T extends { time: number }>(keys: T[]) => (shift === 0 ? keys : keys.map((k) => ({ ...k, time: k.time - shift })));
+  const next = {
+    ...clip,
+    inPoint,
+    outPoint,
+    start,
+    keyframes: moved(clip.keyframes),
+  };
+  setState({ clips: clips.map((c) => (c.id === clipId ? next : c)) });
 }
 
 /** Change speed or volume, keeping the clip from running into a neighbour. */

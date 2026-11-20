@@ -1,6 +1,7 @@
 import { getState, setState } from "../state/store";
 import { clipDuration, isRangeFree, MAX_TRACKS, resolvePlacement } from "../state/timelineMath";
-import type { Clip, VideoTransform } from "../types";
+import { changedEdge, cleanChroma, cleanCrop, cleanEffects, cleanEnhance, cleanRotation } from "../overlay/sanitize";
+import type { AnimationSettings, ChromaKey, Clip, Crop, EffectsStyle, EnhanceSettings, VideoTransform } from "../types";
 import { clamp } from "../utils/dom";
 
 /** Changes that belong to video clips: their size/position in the frame, and detaching their sound. */
@@ -8,18 +9,43 @@ import { clamp } from "../utils/dom";
 export const MIN_VIDEO_SCALE = 0.05;
 export const MAX_VIDEO_SCALE = 10;
 
-/** Move or resize a video's picture in the frame. Values are kept in range. */
-export function updateVideoTransform(clipId: string, patch: Partial<VideoTransform>): void {
+/** What can be changed on a video's picture. Groups (crop, animation, effects, enhance) take just the parts to change. */
+export interface TransformPatch {
+  x?: number;
+  y?: number;
+  scale?: number;
+  opacity?: number;
+  rotation?: number;
+  crop?: Partial<Crop>;
+  animation?: Partial<AnimationSettings>;
+  effects?: Partial<EffectsStyle>;
+  enhance?: Partial<EnhanceSettings>;
+  chroma?: Partial<ChromaKey>;
+}
+
+/** Move, resize, turn, crop or restyle a video's picture. Values are kept in range. */
+export function updateVideoTransform(clipId: string, patch: TransformPatch): void {
   const { clips } = getState();
   const clip = clips.find((c) => c.id === clipId);
   if (clip?.kind !== "video" || !clip.transform) return;
+  const old = clip.transform;
+  const duration = clipDuration(clip);
 
+  // (Always fresh copies: old states are kept for undo, so nothing in them may be changed in place.)
   const next: VideoTransform = {
-    x: clamp(patch.x ?? clip.transform.x, 0, 1),
-    y: clamp(patch.y ?? clip.transform.y, 0, 1),
-    scale: clamp(patch.scale ?? clip.transform.scale, MIN_VIDEO_SCALE, MAX_VIDEO_SCALE),
-    opacity: clamp(patch.opacity ?? clip.transform.opacity ?? 1, 0, 1),
+    x: clamp(patch.x ?? old.x, 0, 1),
+    y: clamp(patch.y ?? old.y, 0, 1),
+    scale: clamp(patch.scale ?? old.scale, MIN_VIDEO_SCALE, MAX_VIDEO_SCALE),
+    opacity: clamp(patch.opacity ?? old.opacity, 0, 1),
+    rotation: cleanRotation(patch.rotation ?? old.rotation),
+    crop: cleanCrop({ ...old.crop, ...patch.crop }, changedEdge(patch.crop)),
+    animation: { ...old.animation, ...patch.animation },
+    effects: cleanEffects({ ...old.effects, ...patch.effects }),
+    enhance: cleanEnhance({ ...old.enhance, ...patch.enhance }),
+    chroma: cleanChroma({ ...old.chroma, ...patch.chroma }),
   };
+  next.animation.inDuration = clamp(next.animation.inDuration, 0, duration);
+  next.animation.outDuration = clamp(next.animation.outDuration, 0, duration);
   setState({ clips: clips.map((c) => (c.id === clipId ? { ...c, transform: next } : c)) });
 }
 

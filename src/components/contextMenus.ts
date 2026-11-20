@@ -3,6 +3,7 @@ import { alignClip, fillCanvas, fitToCanvas, isCanvasObject, resetPlacement } fr
 import { deleteClip, duplicateClip } from "../services/clipActions";
 import { detachAudio, restoreAudio } from "../services/videoEditor";
 import { getState } from "../state/store";
+import { propertyMenuItems } from "./blocks";
 import { clipEnd, MAX_TRACKS } from "../state/timelineMath";
 import { showContextMenu, type MenuItem } from "../ui/contextMenu";
 
@@ -32,6 +33,8 @@ export function showCanvasObjectMenu(x: number, y: number, clipId: string): void
     // Text has no fixed shape to stretch over the canvas, so "fill" is for videos and pictures.
     { label: "Fill canvas", disabled: clip.kind === "text" || clip.keyframes.length > 0, onSelect: () => fillCanvas(clipId) },
     { label: clip.kind === "video" ? "Reset size and position" : "Reset position", onSelect: () => resetPlacement(clipId) },
+    { separator: true },
+    ...propertyMenuItems(clipId),
     { separator: true },
     { label: "Duplicate", onSelect: () => duplicateClip(clipId) },
     { separator: true },
@@ -66,6 +69,8 @@ export function showTimelineClipMenu(x: number, y: number, clipId: string): void
   }
 
   items.push(
+    { separator: true },
+    ...propertyMenuItems(clipId),
     { separator: true },
     { label: "Duplicate", onSelect: () => duplicateClip(clipId) },
     { separator: true },

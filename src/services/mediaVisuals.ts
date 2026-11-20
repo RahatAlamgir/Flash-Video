@@ -69,9 +69,10 @@ function base64ToBytes(text: string): Uint8Array {
 
 /** Start making a video's filmstrip and waveform. Failures are ignored: the clip just stays plain. */
 export function loadVisuals(asset: MediaAsset): void {
-  if (asset.kind !== "video") return;
+  if (asset.kind === "image") return;
 
-  void (async () => {
+  // (sound files only have the waveform)
+  if (asset.kind === "video") void (async () => {
     try {
       const result = await invoke<{ jpegBase64: string; count: number; step: number }>("video_filmstrip", {
         path: asset.path,

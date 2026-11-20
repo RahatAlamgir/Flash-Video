@@ -1,3 +1,4 @@
+import { turnedHalfSize } from "../overlay/geometry";
 import { motionAt } from "../overlay/motion";
 import { getState } from "../state/store";
 import { clamp } from "../utils/dom";
@@ -16,7 +17,7 @@ import { updateVideoTransform } from "./videoEditor";
  * Everything resizes around the centre of the overlay, so it stays where it is.
  */
 
-export type HandleId = "move" | "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+export type HandleId = "move" | "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "rot";
 
 /** How close (in pixels) to the centre of the frame the overlay must be to click onto it. */
 const SNAP_PIXELS = 8;
@@ -40,14 +41,19 @@ function swallowNextClick(): void {
 function halfSize(clipId: string, frame: HTMLElement, frameW: number, frameH: number, motionScale: number) {
   const { clips, assets } = getState();
   const clip = clips.find((c) => c.id === clipId);
+  let half = { width: 0, height: 0 };
   if (clip?.kind === "video" && clip.transform) {
     const asset = assets.find((a) => a.id === clip.assetId);
-    if (!asset) return { width: 0, height: 0 };
+    if (!asset) return half;
     const fit = Math.min(frameW / asset.width, frameH / asset.height) * clip.transform.scale;
-    return { width: (asset.width * fit * motionScale) / 2, height: (asset.height * fit * motionScale) / 2 };
+    half = { width: (asset.width * fit * motionScale) / 2, height: (asset.height * fit * motionScale) / 2 };
+  } else {
+    const element = frame.querySelector<HTMLElement>(`.overlay-item[data-id="${clipId}"]`);
+    half = { width: ((element?.offsetWidth ?? 0) * motionScale) / 2, height: ((element?.offsetHeight ?? 0) * motionScale) / 2 };
   }
-  const element = frame.querySelector<HTMLElement>(`.overlay-item[data-id="${clipId}"]`);
-  return { width: ((element?.offsetWidth ?? 0) * motionScale) / 2, height: ((element?.offsetHeight ?? 0) * motionScale) / 2 };
+  // A turned picture is wider and taller than it was: snap by the box that holds it.
+  const rotation = clip ? motionAt(clip, getState().playhead - clip.start).rotation : 0;
+  return rotation ? turnedHalfSize(half.width, half.height, rotation) : half;
 }
 
 /**
@@ -93,6 +99,7 @@ export function beginOverlayDrag(
     ? { x: motion.x, y: motion.y, width: overlay.width, aspect: overlay.aspect, fontSize: overlay.text?.fontSize ?? 0 }
     : { x: motion.x, y: motion.y, width: 0, aspect: 0, fontSize: 0 };
   const startScale = transform?.scale ?? 1;
+  const rotation = motion.rotation;
   const isText = overlay?.text != null;
   const rect = frame.getBoundingClientRect();
   const frameW = rect.width;
@@ -102,6 +109,7 @@ export function beginOverlayDrag(
   const startDistance = Math.hypot(down.clientX - centerX, down.clientY - centerY) || 1;
 
   let moved = false;
+  let lastDegrees = motion.rotation;
   const onMove = (e: PointerEvent) => {
     if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > 3) moved = true;
     if (handle === "move") {
@@ -120,6 +128,16 @@ export function beginOverlayDrag(
       if (keyed) setKeyframe(clipId, localTime, { x, y });
       else if (transform) updateVideoTransform(clipId, { x, y });
       else updateOverlay(clipId, { x, y });
+    } else if (handle === "rot") {
+      // The turn handle sits above the box: pointing straight up means no turn. Shift clicks onto every 15 degrees.
+      let degrees = (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI + 90;
+      // Keep the turn continuous: 170 -> -170 is a small turn, so write it as 190, and keep counting round and round.
+      degrees += 360 * Math.round((lastDegrees - degrees) / 360);
+      if (e.shiftKey) degrees = Math.round(degrees / 15) * 15;
+      lastDegrees = degrees;
+      if (keyed) setKeyframe(clipId, localTime, { rotation: degrees });
+      else if (transform) updateVideoTransform(clipId, { rotation: degrees });
+      else updateOverlay(clipId, { rotation: degrees });
     } else if (CORNERS.includes(handle)) {
       const factor = clamp(Math.hypot(e.clientX - centerX, e.clientY - centerY) / startDistance, 0.05, 20);
       if (keyed) setKeyframe(clipId, localTime, { scale: motion.scale * factor });
@@ -128,12 +146,20 @@ export function beginOverlayDrag(
       else updateOverlay(clipId, { width: start.width * factor }); // the picture keeps its shape
     } else if (transform || keyed) {
       // a video, or anything with keyframes, only scales from its corners (keeping its shape); the sides do nothing
-    } else if (handle === "e" || handle === "w") {
-      updateOverlay(clipId, { width: clamp((2 * Math.abs(e.clientX - rect.left - start.x * frameW)) / frameW, 0.03, 2) });
-    } else if (!isText) {
-      // Stretching the height changes the picture's shape: its width stays, its height follows the mouse.
-      const heightPx = Math.max(4, 2 * Math.abs(e.clientY - rect.top - start.y * frameH));
-      updateOverlay(clipId, { aspect: (start.width * frameW) / heightPx });
+    } else {
+      // Sides: measure the mouse along the object's own (turned) directions.
+      const turn = (rotation * Math.PI) / 180;
+      const dx = e.clientX - centerX;
+      const dy = e.clientY - centerY;
+      const along = dx * Math.cos(turn) + dy * Math.sin(turn);
+      const across = -dx * Math.sin(turn) + dy * Math.cos(turn);
+      if (handle === "e" || handle === "w") {
+        updateOverlay(clipId, { width: clamp((2 * Math.abs(along)) / frameW, 0.03, 2) });
+      } else if (!isText) {
+        // Stretching the height changes the picture's shape: its width stays, its height follows the mouse.
+        const heightPx = Math.max(4, 2 * Math.abs(across));
+        updateOverlay(clipId, { aspect: (start.width * frameW) / heightPx });
+      }
     }
   };
 

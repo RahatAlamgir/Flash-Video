@@ -7,11 +7,15 @@
 //!  - `encoders.rs` CPU and graphics-card encoders (detects which work)
 //!  - `runner.rs`   runs FFmpeg, reports progress, handles cancel
 
+mod animation;
+mod chain;
 mod encoders;
 pub mod ffmpeg;
 mod graph;
 mod keyframes;
+mod look;
 mod overlay_graph;
+mod picture;
 mod request;
 pub mod runner;
 
@@ -53,14 +57,43 @@ pub fn cancel_export(state: State<'_, ExportState>) {
 mod end_to_end {
     use super::request::{ExportClip, ExportOverlay, ExportRequest, Keyframe};
 
-    /// `FLASH_TEST_KEYS=0:0.2:0.5:1,3:0.8:0.5:1` = keyframes as time:x:y:scale (x and y as fractions of the frame).
+    /// `FLASH_TEST_LOOK={"rotation":30,"crop":{"left":0.2}}` = the first clip's look (see look.rs), as JSON.
+    fn look_from_env(source_dims: (u32, u32)) -> super::look::Look {
+        let mut look: super::look::Look = match std::env::var("FLASH_TEST_LOOK") {
+            Ok(text) if !text.is_empty() => serde_json::from_str(&text).expect("FLASH_TEST_LOOK should be JSON"),
+            _ => Default::default(),
+        };
+        if look.src_width == 0 {
+            (look.src_width, look.src_height) = source_dims;
+        }
+        look
+    }
+
+    /// `FLASH_TEST_KEYS=0:0.2:0.5:1,3:0.8:0.5:1` = keyframes as time:x:y:scale (x and y as fractions of the frame);
+    /// more can follow: :rotation:opacity:volume:cropLeft:cropTop:cropRight:cropBottom:shadowStrength:glowStrength:sharpen:brightness:contrast:saturation.
     fn keys_from_env(width: f64, height: f64) -> Vec<Keyframe> {
         let text = std::env::var("FLASH_TEST_KEYS").unwrap_or_default();
         text.split(',')
             .filter(|part| !part.is_empty())
             .map(|part| {
                 let n: Vec<f64> = part.split(':').map(|v| v.parse().expect("number")).collect();
-                Keyframe { t: n[0], x: n[1] * width, y: n[2] * height, scale: n[3] }
+                let more = |i: usize, default: f64| n.get(i).copied().unwrap_or(default);
+                Keyframe {
+                    t: n[0],
+                    x: n[1] * width,
+                    y: n[2] * height,
+                    scale: n[3],
+                    rotation: more(4, 0.0),
+                    opacity: more(5, 1.0),
+                    volume: more(6, 1.0),
+                    crop: super::look::Crop { left: more(7, 0.0), top: more(8, 0.0), right: more(9, 0.0), bottom: more(10, 0.0) },
+                    shadow_opacity: more(11, 1.0),
+                    glow_opacity: more(12, 1.0),
+                    sharpen: more(13, 0.0),
+                    brightness: more(14, 0.0),
+                    contrast: more(15, 1.0),
+                    saturation: more(16, 1.0),
+                }
             })
             .collect()
     }
@@ -103,6 +136,11 @@ mod end_to_end {
         };
         // Detach the first clip's sound into a separate sound-only clip that starts at 1s.
         let detach = std::env::var("FLASH_TEST_DETACH").as_deref() == Ok("1");
+        // The source's own size (default 640x360, the size of the test pictures); set FLASH_TEST_DIMS=1280x720 for others.
+        let source_dims: (u32, u32) = std::env::var("FLASH_TEST_DIMS")
+            .ok()
+            .and_then(|d| d.split_once('x').map(|(w, h)| (w.parse().unwrap_or(640), h.parse().unwrap_or(360))))
+            .unwrap_or((640, 360));
         let clip = |track, start, in_point, out_point, speed| ExportClip {
             path: source.clone(),
             track,
@@ -121,6 +159,7 @@ mod end_to_end {
             zoom: if track == 0 { box_setting("zoom", 1.0) } else { 1.0 },
             keyframes: if track == 0 { keys_from_env(f64::from(width), f64::from(height)) } else { vec![] },
             opacity: if track == 0 { box_setting("opacity", 1.0) } else { 1.0 },
+            look: if track == 0 { look_from_env(source_dims) } else { Default::default() },
             audio_only: false,
             mute_audio: detach && track == 0,
         };
@@ -131,6 +170,14 @@ mod end_to_end {
         if detach {
             // The same sound, now its own clip on track 3, moved 1 second later.
             let mut sound = clip(3, 1.0, 10.0, 10.0 + seconds, 1.0);
+            sound.audio_only = true;
+            sound.mute_audio = false;
+            clips.push(sound);
+        }
+        // A sound file (MP3, WAV...) on its own track, starting at 0.5s: `FLASH_TEST_SOUND_FILE=path`.
+        if let Ok(sound_path) = std::env::var("FLASH_TEST_SOUND_FILE") {
+            let mut sound = clip(3, 0.5, 0.0, 2.0, 1.0);
+            sound.path = sound_path;
             sound.audio_only = true;
             sound.mute_audio = false;
             clips.push(sound);
@@ -200,6 +247,7 @@ mod end_to_end {
                 image_path: as_image.then(|| png_path.clone()),
                 png_base64: (!as_image).then(|| base64::engine::general_purpose::STANDARD.encode(&bytes)),
                 keyframes: keys_from_env(640.0, 360.0),
+                look: look_from_env((200, 100)),
             }],
         };
         let (mut command, _temp) = build_command(&request).expect("build command");

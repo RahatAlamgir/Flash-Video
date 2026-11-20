@@ -21,6 +21,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Decodes the text pictures the interface sends for export.
 base64 = "0.22"
+# Downloads FFmpeg for the user when this PC has none (see commands/ffmpeg_setup.rs).
+ureq = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
 
 [profile.release]
 codegen-units = 1

@@ -2,7 +2,8 @@ import { DEFAULT_OVERLAY_SECONDS, newImageOverlay, newShapeOverlay, newTextOverl
 import { getState, setState } from "../state/store";
 import { DEFAULT_AUDIO } from "../state/audio";
 import { clipDuration, isRangeFree, MAX_TRACKS, resolvePlacement } from "../state/timelineMath";
-import type { AnimationSettings, Clip, MediaAsset, OverlayProps, ShapeStyle, TextStyle } from "../types";
+import { changedEdge, cleanChroma, cleanCrop, cleanEffects, cleanRotation } from "../overlay/sanitize";
+import type { AnimationSettings, ChromaKey, Clip, Crop, MediaAsset, EffectsStyle, OverlayProps, ShapeStyle, TextStyle } from "../types";
 import { clamp } from "../utils/dom";
 
 /** Adding and changing text and picture clips (overlays). */
@@ -96,8 +97,14 @@ export interface OverlayPatch {
   /** The picture's own shape (width divided by height). Pictures only. */
   aspect?: number;
   opacity?: number;
+  /** Degrees clockwise. */
+  rotation?: number;
+  /** Pictures only. */
+  crop?: Partial<Crop>;
   text?: Partial<TextStyle>;
   shape?: Partial<ShapeStyle>;
+  effects?: Partial<EffectsStyle>;
+  chroma?: Partial<ChromaKey>;
   animation?: Partial<AnimationSettings>;
 }
 
@@ -116,10 +123,14 @@ export function updateOverlay(clipId: string, patch: OverlayPatch): void {
     width: clamp(patch.width ?? old.width, 0.02, 8),
     aspect: old.text ? 0 : clamp(patch.aspect ?? old.aspect, 0.05, 20),
     opacity: clamp(patch.opacity ?? old.opacity, 0, 1),
+    rotation: cleanRotation(patch.rotation ?? old.rotation),
+    crop: cleanCrop({ ...old.crop, ...patch.crop }, changedEdge(patch.crop)),
     animation: { ...old.animation, ...patch.animation },
     // Always a fresh copy: old states are kept for undo, so nothing in them may be changed in place.
     text: old.text ? { ...old.text, ...patch.text } : null,
     shape: old.shape ? { ...old.shape, ...patch.shape } : null,
+    effects: cleanEffects({ ...old.effects, ...patch.effects }),
+    chroma: cleanChroma({ ...old.chroma, ...patch.chroma }),
   };
   next.animation.inDuration = clamp(next.animation.inDuration, 0, duration);
   next.animation.outDuration = clamp(next.animation.outDuration, 0, duration);
@@ -127,6 +138,7 @@ export function updateOverlay(clipId: string, patch: OverlayPatch): void {
   if (next.shape) {
     next.shape.borderWidth = clamp(next.shape.borderWidth, 0.001, 0.2);
     next.shape.borderOpacity = clamp(next.shape.borderOpacity, 0, 1);
+    next.shape.fillOpacity = clamp(next.shape.fillOpacity, 0, 1);
   }
 
   setState({ clips: clips.map((c) => (c.id === clipId ? { ...c, overlay: next } : c)) });

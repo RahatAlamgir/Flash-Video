@@ -52,7 +52,11 @@
   color: #5ddc9a;
 }
 .modal-error {
+  margin-bottom: 12px;
   color: var(--danger);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .modal-note {
   color: var(--text-faint);

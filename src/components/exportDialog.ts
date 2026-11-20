@@ -1,7 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   cancelExport,
-  checkFfmpeg,
   listGpuEncoders,
   resolveSize,
   revealInFolder,
@@ -13,6 +12,7 @@ import {
   type QualityChoice,
   type ResolutionChoice,
 } from "../services/exporter";
+import { ensureFfmpeg } from "./ffmpegSetup";
 import { getState } from "../state/store";
 import { totalDuration } from "../state/timelineMath";
 import { icons } from "../ui/icons";
@@ -29,10 +29,9 @@ export async function openExportDialog(): Promise<void> {
   const { clips } = getState();
   if (clips.length === 0) return;
 
-  try {
-    await checkFfmpeg();
-  } catch (error) {
-    showToast(String(error), "error");
+  // Exporting needs FFmpeg: if it's missing, offer to download it (and carry on once it's there).
+  if (!(await ensureFfmpeg())) {
+    showToast("Exporting needs FFmpeg.", "error");
     return;
   }
   const gpuEncoders = await listGpuEncoders();
@@ -96,11 +95,13 @@ export async function openExportDialog(): Promise<void> {
         </select></label>
       <label class="field"><span>Frame rate</span>
         <select class="input" data-key="fps">
+          <option value="0">Same as the first video</option>
           <option value="24">24 fps</option>
           <option value="25">25 fps</option>
           <option value="30" selected>30 fps</option>
           <option value="50">50 fps</option>
           <option value="60">60 fps</option>
+          <option value="120">120 fps</option>
         </select></label>
       <label class="field"><span>Quality</span>
         <select class="input" data-key="quality">

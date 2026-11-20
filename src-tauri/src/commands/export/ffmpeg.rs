@@ -25,8 +25,18 @@ pub fn find_ffprobe() -> Option<PathBuf> {
     locate("ffprobe")
 }
 
-/// Looks on the PATH first, then in the folder where `winget install Gyan.FFmpeg` puts it.
+/// The `ffmpeg` folder next to the app. FFmpeg is downloaded here when the PC has none, so uninstalling
+/// the app takes it away too.
+pub fn app_ffmpeg_folder() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("ffmpeg"))
+}
+
+/// Looks in the app's own folder first, then on the PATH, then in the folder where `winget install Gyan.FFmpeg` puts it.
 fn locate(name: &str) -> Option<PathBuf> {
+    let exe = format!("{name}.exe");
+    if let Some(own) = app_ffmpeg_folder().map(|folder| folder.join(&exe)).filter(|path| path.is_file()) {
+        return Some(own);
+    }
     if runs_ok(Path::new(name)) {
         return Some(PathBuf::from(name));
     }
@@ -34,7 +44,6 @@ fn locate(name: &str) -> Option<PathBuf> {
         .join("Microsoft")
         .join("WinGet")
         .join("Packages");
-    let exe = format!("{name}.exe");
 
     for package in std::fs::read_dir(packages).ok()?.flatten() {
         if !package.file_name().to_string_lossy().starts_with("Gyan.FFmpeg") {

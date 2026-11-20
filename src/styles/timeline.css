@@ -130,9 +130,15 @@
   touch-action: none;
 }
 /* Text and pictures have their own colours so they stand out from video */
+/* Text: a see-through white bar with a pure white name */
 .clip-text {
-  border-color: #b48cff;
-  background: #6a46b5;
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.26);
+}
+.clip-text .clip-name {
+  background: transparent;
+  color: #ffffff;
+  font-weight: 600;
 }
 .clip-shape {
   border-color: #f0a35e;
@@ -190,16 +196,27 @@
   text-overflow: ellipsis;
   pointer-events: none;
 }
-/* A diamond for each keyframe */
+/* Keyframes: a bright diamond on a thin line, in the middle of the clip, so they are easy to see and to line up */
+.kf-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(255, 210, 63, 0.7);
+  pointer-events: none;
+}
 .kf-mark {
   position: absolute;
-  bottom: 4px;
-  z-index: 2;
-  width: 8px;
-  height: 8px;
-  margin-left: -4px;
-  background: #ffffff;
-  border: 1px solid #1b1d24;
+  top: 50%;
+  z-index: 3;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  background: #ffd23f;
+  border: 2px solid #15171e;
+  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 6px rgba(0, 0, 0, 0.6);
   transform: rotate(45deg);
   pointer-events: none;
 }
@@ -254,4 +271,13 @@
   clip-path: polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%);
   pointer-events: auto;
   cursor: ew-resize;
+}
+
+/* A shape's own picture, at the start of its clip, so shapes are easy to find */
+.clip-icon {
+  width: 18px;
+  height: 18px;
+  margin-right: 4px;
+  vertical-align: -4px;
+  pointer-events: none;
 }

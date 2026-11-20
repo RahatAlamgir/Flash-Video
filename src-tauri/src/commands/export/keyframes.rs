@@ -8,6 +8,11 @@
 
 use super::graph::num;
 
+/// Does the value change from one keyframe to another? (If not, a fixed, cheaper step can be used instead.)
+pub fn varies(points: &[(f64, f64)]) -> bool {
+    points.windows(2).any(|pair| (pair[0].1 - pair[1].1).abs() > 1e-6)
+}
+
 /// `points` are (time, value) pairs, in time order. `time` is the FFmpeg variable that holds the
 /// current time (`t`), and `offset` is added to every moment (the clip's start, when `t` is the
 /// time in the whole video; 0 when `t` starts at the beginning of the clip).

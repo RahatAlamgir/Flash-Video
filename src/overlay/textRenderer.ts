@@ -1,4 +1,5 @@
-import type { TextStyle } from "../types";
+import type { EffectsStyle, TextStyle } from "../types";
+import { withEffects, type Bitmap } from "./effects";
 
 /**
  * Draws text into a picture. The preview and the export both use this, so the
@@ -20,12 +21,7 @@ export const FONT_FAMILIES = [
 
 const LINE_HEIGHT = 1.25;
 
-export interface TextBitmap {
-  canvas: HTMLCanvasElement;
-  /** Size in frame pixels (the canvas itself may have more pixels on a sharp screen). */
-  width: number;
-  height: number;
-}
+export type TextBitmap = Bitmap;
 
 function fontString(style: TextStyle, sizePx: number): string {
   return `${style.italic ? "italic " : ""}${style.bold ? "bold " : ""}${sizePx}px "${style.fontFamily}", sans-serif`;
@@ -71,6 +67,7 @@ function splitLongLine(ctx: CanvasRenderingContext2D, line: string, maxWidth: nu
 /**
  * Draw `style` for a frame of `frameWidth` x `frameHeight`. `width` is the box width as a fraction
  * of the frame width. `pixelRatio` > 1 makes a sharper picture for high-density screens.
+ * `effects` adds shadow / glow around the text (the picture is then a little bigger than the text box).
  */
 export function renderTextBitmap(
   style: TextStyle,
@@ -78,6 +75,7 @@ export function renderTextBitmap(
   frameWidth: number,
   frameHeight: number,
   pixelRatio = 1,
+  effects?: EffectsStyle,
 ): TextBitmap {
   const fontPx = Math.max(4, style.fontSize * frameHeight);
   const padding = fontPx * (style.background ? 0.3 : 0.12);
@@ -118,5 +116,5 @@ export function renderTextBitmap(
     ctx.fillText(line, x, y);
   });
 
-  return { canvas, width: boxWidth, height: boxHeight };
+  return withEffects(canvas, boxWidth, boxHeight, effects, frameHeight, pixelRatio);
 }

@@ -95,7 +95,12 @@
   color: var(--text);
   border-color: var(--accent);
 }
-/* One player per track, stacked; higher tracks sit on top. */
+/* One player per track, stacked; higher tracks sit on top. Each sits in a box that can carry a shadow / glow. */
+.preview-player {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .preview-video {
   position: absolute;
   inset: 0;

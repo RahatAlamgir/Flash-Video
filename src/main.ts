@@ -1,4 +1,5 @@
 import "./styles/index.css";
+import { ensureFfmpeg } from "./components/ffmpegSetup";
 import { mountMediaPanel } from "./components/mediaPanel";
 import { mountPreview } from "./components/preview";
 import { mountProperties } from "./components/properties";
@@ -26,6 +27,8 @@ initKeyboard();
 window.addEventListener("contextmenu", (event) => {
   if (!(event.target as HTMLElement).closest("input, textarea, [contenteditable]")) event.preventDefault();
 });
+// No FFmpeg on this PC? Offer to download it (into the app's own folder) right away.
+void ensureFfmpeg();
 // Test the graphics-card encoders in the background so the Export window opens instantly.
 void listGpuEncoders();
 initFileDrop().catch(() => showToast("Drag and drop is not available.", "error"));

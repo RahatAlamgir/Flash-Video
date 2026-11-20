@@ -5,7 +5,7 @@ import { clipDuration, MAX_TRACKS, totalDuration } from "../state/timelineMath";
 import type { Clip } from "../types";
 import { icons } from "../ui/icons";
 import { LABEL_WIDTH, RULER_HEIGHT, TRACK_HEIGHT } from "../ui/timelineLayout";
-import { SHAPE_LABELS } from "../overlay/shapeRenderer";
+import { shapeIcon, SHAPE_LABELS } from "../overlay/shapeRenderer";
 import { clamp, escapeHtml, query } from "../utils/dom";
 import { formatRuler } from "../utils/format";
 import { wheelZoomFactor } from "../utils/wheel";
@@ -23,9 +23,12 @@ const RULER_STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
 /** A small diamond on the clip for each keyframe, at its moment. */
 function keyframeMarks(clip: Clip, zoom: number): string {
   const length = clipDuration(clip);
+  // A keyframe at the very start or end would be half cut off by the clip's edge: keep its diamond just inside.
+  const width = Math.max(2, length * zoom);
+  const inside = (x: number) => Math.min(Math.max(x, 9), Math.max(9, width - 9));
   return clip.keyframes
     .filter((k) => k.time >= 0 && k.time <= length)
-    .map((k) => `<span class="kf-mark" style="left:${k.time * zoom}px"></span>`)
+    .map((k) => `<span class="kf-line" style="left:${inside(k.time * zoom)}px"></span><span class="kf-mark" style="left:${inside(k.time * zoom)}px"></span>`)
     .join("");
 }
 
@@ -144,6 +147,12 @@ export function mountTimeline(root: HTMLElement): void {
     ruler.innerHTML = ticks.join("");
   };
 
+  /** Shapes show their own shape (white, on the clip) so they are easy to find in the timeline. */
+  const shapeMark = (clip: Clip) =>
+    clip.kind === "shape" && clip.overlay?.shape
+      ? `<img class="clip-icon" src="${shapeIcon(clip.overlay.shape.kind, "#ffffff")}" alt="" draggable="false" />`
+      : "";
+
   const renderTracks = () => {
     const { clips, assets, selectedClipId, zoom, trackCount } = getState();
     const rows: string[] = [];
@@ -172,7 +181,7 @@ export function mountTimeline(root: HTMLElement): void {
                     <div class="clip-visual"${pictureStyle}></div>
                     ${keyframeMarks(clip, zoom)}
                     <span class="clip-handle clip-handle-in"></span>
-                    <span class="clip-name">${escapeHtml(name)}</span>
+                    <span class="clip-name">${shapeMark(clip)}${escapeHtml(name)}</span>
                     <span class="clip-handle clip-handle-out"></span>
                   </div>`;
         })

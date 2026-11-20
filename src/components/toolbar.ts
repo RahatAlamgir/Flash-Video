@@ -11,7 +11,6 @@ import { openExportDialog } from "./exportDialog";
  */
 export function mountToolbar(root: HTMLElement): void {
   root.innerHTML = `
-    <div class="brand">${icons.logo}<span>Flash Video</span></div>
     <div class="toolbar-group">
       <div data-role="canvas-menu"></div>
       <span class="toolbar-divider"></span>

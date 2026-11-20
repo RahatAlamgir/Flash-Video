@@ -9,11 +9,11 @@ import { icons } from "../ui/icons";
  * drag the object somewhere else in the preview, and it glides between the two when played.
  */
 
-/** Starts minimized while the clip has no keyframes (like Animation). */
-export function motionSectionHtml(clip: Clip): string {
+/** The keyframes block of Properties (shown when the user adds it, or the clip has keyframes). */
+export function motionSectionHtml(_clip: Clip): string {
   return `
-    <section class="prop-section" data-collapse="${clip.keyframes.length ? "open" : "closed"}">
-      <h3>Motion</h3>
+    <section class="prop-section">
+      <h3>Keyframes</h3>
       <p class="field-note" data-role="kf-note"></p>
       <button class="btn btn-small kf-toggle" data-role="kf-toggle"></button>
       <div class="kf-list" data-role="kf-list"></div>
@@ -50,8 +50,10 @@ export function refreshMotionSection(root: HTMLElement, clip: Clip): void {
     local === null
       ? "Move the playhead onto this clip to add a keyframe."
       : clip.keyframes.length === 0
-        ? "Put the object where you want it, add a keyframe, then move the playhead, drag the object elsewhere and it glides there."
-        : "Move the playhead and drag the object (or its corner) in the preview to set another keyframe.";
+        ? clip.kind === "audio"
+          ? "A keyframe records the volume at this moment. Add one, move the playhead, change the volume, and it glides."
+          : "A keyframe records everything at this moment: position, size, turn, opacity, crop and volume. Add one, move the playhead, change any of them, and they glide."
+        : "Move the playhead and change anything (drag it, turn it, move a slider): a keyframe is made at the playhead.";
 
   // Only rebuild the list when the moments change, so clicks and drags are never interrupted.
   const key = clip.keyframes.map((k) => k.time.toFixed(3)).join("|");
