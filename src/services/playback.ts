@@ -1,5 +1,6 @@
 import { animationAt } from "../overlay/animation";
 import { keyPixels } from "../overlay/chromaKey";
+import { activeCutout } from "../overlay/cutout";
 import { cropClipPath, effectsFilter, enhanceFilter, videoCropClipPath } from "../overlay/geometry";
 import { motionAt } from "../overlay/motion";
 import { getState, setState, subscribe } from "../state/store";
@@ -137,7 +138,8 @@ function applyPictureTransform(player: HTMLVideoElement, clip: Clip, asset: Medi
   // See-through videos show whatever is on the tracks below (the frame's background is black).
   const opacity = motion.opacity * look.opacity;
   // With background removal the picture is shown on a canvas (the video itself keeps playing, hidden); the look goes on whichever is shown.
-  const keyed = move.chroma.enabled && !keyBroken.has(player);
+  // (the AI cut-out replaces colour removal: the see-through copy is already cut out)
+  const keyed = move.chroma.enabled && !activeCutout(clip) && !keyBroken.has(player);
   const keyCanvas = keyed ? ensureKeyCanvas(player) : keyCanvases.get(player);
   const shown: HTMLElement = keyed && keyCanvas ? keyCanvas : player;
   if (keyCanvas) {
@@ -243,14 +245,17 @@ function drawKeyed(player: HTMLVideoElement): void {
 
 /** Point a player at the right file and moment, with the clip's speed and volume. */
 function driveMedia(player: HTMLMediaElement, clip: Clip, asset: MediaAsset, t: number, playing: boolean): void {
-  const sourceTime = clip.inPoint + (t - clip.start) * clip.speed;
+  // With an AI cut-out the player shows the see-through copy, which starts at the cut-out's `from` in the source.
+  const cut = clip.kind === "video" ? activeCutout(clip) : null;
+  const sourceTime = clip.inPoint + (t - clip.start) * clip.speed - (cut?.from ?? 0);
+  const sourceKey = cut ? `${asset.id}|${cut.id}` : asset.id;
   player.volume = clamp(motionAt(clip, t - clip.start).volume * fadeGain(clip.audio, t - clip.start, clipDuration(clip)), 0, 1);
   player.playbackRate = clip.speed;
 
-  if (player.dataset.assetId !== asset.id) {
-    player.dataset.assetId = asset.id;
+  if (player.dataset.assetId !== sourceKey) {
+    player.dataset.assetId = sourceKey;
     pendingSeek.set(player, sourceTime);
-    player.src = asset.url;
+    player.src = cut ? cut.url : asset.url;
   } else if (player.readyState === HAVE_NOTHING) {
     pendingSeek.set(player, sourceTime);
   } else {

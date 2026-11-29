@@ -10,6 +10,7 @@ import { updateVideoTransform, type TransformPatch } from "../services/videoEdit
 import type { Clip } from "../types";
 import { icons } from "../ui/icons";
 import { wrapBlock, type BlockId } from "./blocks";
+import { bindCutout, cutoutHtml, refreshCutout } from "./cutoutSection";
 import { motionSectionHtml } from "./motionSection";
 
 /**
@@ -168,7 +169,9 @@ function chromaSection(): string {
   return `
     <section class="prop-section">
       <h3>Remove background</h3>
-      ${check("chroma.enabled", "Remove one colour")}
+      ${cutoutHtml()}
+      <p class="cutout-title">Remove one colour</p>
+      ${check("chroma.enabled", "Remove one colour (green screen)")}
       <div data-when="chroma.enabled">
         ${color("chroma.color", "Colour")}
         ${slider("chroma.similarity", "Range", 0, 1, 0.01)}
@@ -305,6 +308,7 @@ function patchFor(path: string, value: unknown): OverlayPatch {
 
 /** Make the controls edit the given clip. */
 export function bindOverlaySections(root: HTMLElement, clipId: string): void {
+  bindCutout(root, clipId);
   root.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-ov]").forEach((input) => {
     const path = input.dataset.ov!;
     const live = input instanceof HTMLTextAreaElement || (input instanceof HTMLInputElement && ["range", "color"].includes(input.type));
@@ -339,6 +343,7 @@ export function bindOverlaySections(root: HTMLElement, clipId: string): void {
 
 /** Show the clip's current settings (skips a control the user is typing in). */
 export function refreshOverlaySections(root: HTMLElement, clip: Clip): void {
+  refreshCutout(root, clip);
   // Blocks like the border's own settings only appear while their switch is on.
   root.querySelectorAll<HTMLElement>("[data-when]").forEach((el) => (el.hidden = !readPath(clip, el.dataset.when!)));
   root.querySelectorAll<HTMLElement>("[data-ov-choice]").forEach((button) => {

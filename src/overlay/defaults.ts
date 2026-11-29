@@ -78,6 +78,7 @@ export function newTransform(): VideoTransform {
     effects: { ...DEFAULT_EFFECTS },
     enhance: { ...DEFAULT_ENHANCE },
     chroma: { ...DEFAULT_CHROMA },
+    cutout: null,
   };
 }
 
@@ -95,6 +96,7 @@ export function newTextOverlay(): OverlayProps {
     shape: null,
     effects: { ...DEFAULT_EFFECTS },
     chroma: { ...DEFAULT_CHROMA },
+    cutout: null,
   };
 }
 
@@ -113,6 +115,7 @@ export function newImageOverlay(asset: MediaAsset): OverlayProps {
     shape: null,
     effects: { ...DEFAULT_EFFECTS },
     chroma: { ...DEFAULT_CHROMA },
+    cutout: null,
   };
 }
 
@@ -141,5 +144,6 @@ export function newShapeOverlay(): OverlayProps {
     shape: { ...DEFAULT_SHAPE_STYLE },
     effects: { ...DEFAULT_EFFECTS },
     chroma: { ...DEFAULT_CHROMA },
+    cutout: null,
   };
 }

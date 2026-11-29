@@ -50,7 +50,7 @@ function inUse(clip: Clip, id: BlockId): boolean {
     case "appearance":
       return l.opacity !== 1 || l.rotation !== 0;
     case "background":
-      return l.chroma.enabled;
+      return l.chroma.enabled || !!l.cutout;
     case "crop":
       return l.crop.left > 0 || l.crop.top > 0 || l.crop.right > 0 || l.crop.bottom > 0;
     case "enhance": {
@@ -109,7 +109,7 @@ function removeBlock(clip: Clip, id: BlockId): void {
       patch({ opacity: 1, rotation: 0 });
       break;
     case "background":
-      patch({ chroma: { enabled: false } });
+      patch({ chroma: { enabled: false }, cutout: null });
       break;
     case "crop":
       patch({ crop: { left: 0, top: 0, right: 0, bottom: 0 } });

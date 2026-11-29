@@ -25,6 +25,8 @@ base64 = "0.22"
 ureq = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sha2 = "0.10"
+# Runs the cut-out models (see commands/cutout). ONNX Runtime itself is not bundled: it is downloaded on demand and loaded from the app folder.
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24", "directml"] }
 
 [profile.release]
 codegen-units = 1

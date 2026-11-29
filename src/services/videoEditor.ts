@@ -1,7 +1,7 @@
 import { getState, setState } from "../state/store";
 import { clipDuration, isRangeFree, MAX_TRACKS, resolvePlacement } from "../state/timelineMath";
 import { changedEdge, cleanChroma, cleanCrop, cleanEffects, cleanEnhance, cleanRotation } from "../overlay/sanitize";
-import type { AnimationSettings, ChromaKey, Clip, Crop, EffectsStyle, EnhanceSettings, VideoTransform } from "../types";
+import type { AnimationSettings, ChromaKey, Clip, Cutout, Crop, EffectsStyle, EnhanceSettings, VideoTransform } from "../types";
 import { clamp } from "../utils/dom";
 
 /** Changes that belong to video clips: their size/position in the frame, and detaching their sound. */
@@ -21,6 +21,8 @@ export interface TransformPatch {
   effects?: Partial<EffectsStyle>;
   enhance?: Partial<EnhanceSettings>;
   chroma?: Partial<ChromaKey>;
+  /** The AI cut-out (null removes it). */
+  cutout?: Cutout | null;
 }
 
 /** Move, resize, turn, crop or restyle a video's picture. Values are kept in range. */
@@ -43,6 +45,7 @@ export function updateVideoTransform(clipId: string, patch: TransformPatch): voi
     effects: cleanEffects({ ...old.effects, ...patch.effects }),
     enhance: cleanEnhance({ ...old.enhance, ...patch.enhance }),
     chroma: cleanChroma({ ...old.chroma, ...patch.chroma }),
+    cutout: patch.cutout === undefined ? old.cutout : patch.cutout,
   };
   next.animation.inDuration = clamp(next.animation.inDuration, 0, duration);
   next.animation.outDuration = clamp(next.animation.outDuration, 0, duration);

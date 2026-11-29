@@ -353,3 +353,29 @@
   border-color: var(--accent);
 }
 
+
+/* The AI cut-out part of "Remove background" */
+.cutout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cutout .seg-row {
+  width: 100%;
+}
+.cutout-title {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim, var(--text));
+}
+.cutout-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cutout .btn[hidden],
+.cutout-progress[hidden] {
+  display: none;
+}

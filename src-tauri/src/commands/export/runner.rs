@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::encoders::{is_gpu, video_args};
 use super::ffmpeg::{find_ffmpeg, find_ffprobe, has_audio, hide_window, measure_noise_level};
-use super::graph::{build, sorted_items, ClipAudio, Item};
+use super::graph::{build, matte_inputs, sorted_items, ClipAudio, Item};
 use super::request::ExportRequest;
 
 /// Used when a clip's background noise level can't be measured.
@@ -152,6 +152,16 @@ pub fn build_command(request: &ExportRequest) -> Result<(Command, TempFiles), St
                     .args(["-i", path]);
             }
             (Item::Overlay(_), None) => return Err("An overlay has no picture.".into()),
+        }
+    }
+    // The cut-out masks, after all the items (the graph refers to them by number, see `matte_inputs`).
+    for (item, input) in items.iter().zip(matte_inputs(&items)) {
+        if let (Item::Video(clip), Some(_)) = (item, input) {
+            let matte = clip.matte.as_ref().ok_or("A cut-out has no mask.")?;
+            command
+                .args(["-ss", &format!("{:.6}", (clip.in_point - matte.from).max(0.0))])
+                .args(["-t", &format!("{:.6}", clip.out_point - clip.in_point)])
+                .args(["-i", &matte.path]);
         }
     }
     command.args(["-filter_complex", &graph.filter]);

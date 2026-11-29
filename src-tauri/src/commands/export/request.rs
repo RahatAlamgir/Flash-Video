@@ -57,6 +57,16 @@ pub struct ExportClip {
     /// The sound was detached into its own clip: draw only the clip's picture.
     #[serde(default)]
     pub mute_audio: bool,
+    /// AI cut-out: a mask video that is laid over the clip's picture as its transparency (see commands/cutout).
+    #[serde(default)]
+    pub matte: Option<Matte>,
+}
+
+/// The mask made by the AI cut-out. Its first frame is the source file's picture at `from` seconds.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Matte {
+    pub path: String,
+    pub from: f64,
 }
 
 /// One moment on an object's path (see keyframes.rs).
@@ -386,6 +396,11 @@ impl ExportRequest {
             }
             check_keyframes(&clip.keyframes)?;
             clip.look.validate()?;
+            if let Some(matte) = &clip.matte {
+                if matte.path.is_empty() || !matte.from.is_finite() || matte.from > clip.in_point + 0.001 {
+                    return Err("A clip's cut-out does not cover the part of the clip that is used.".into());
+                }
+            }
             if clip.audio_only && clip.mute_audio {
                 return Err("A clip can't be both sound-only and muted.".into());
             }

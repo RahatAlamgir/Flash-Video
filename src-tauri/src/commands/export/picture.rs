@@ -83,8 +83,8 @@ pub fn picture_steps(
     let cropped = !plan.crop.is_none() || plan.crop_exprs.is_some();
     let see_through = plan.opacity < 0.999 || plan.opacity_expr.is_some();
     let effects_on = look.effects.any() && to_source > 0.0;
-    let keyed = look.chroma.enabled;
-    let alpha_needed = keyed || turned || cropped || see_through || effects_on || anim.in_on() || anim.out_on();
+    let keyed = look.chroma.enabled && !look.cutout;
+    let alpha_needed = keyed || look.cutout || turned || cropped || see_through || effects_on || anim.in_on() || anim.out_on();
     if plain_yuv && !alpha_needed {
         chain.push("format=yuv420p");
         return;

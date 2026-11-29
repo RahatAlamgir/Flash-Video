@@ -67,6 +67,25 @@ export interface VideoTransform {
   enhance: EnhanceSettings;
   /** Background removal (one colour). */
   chroma: ChromaKey;
+  /** AI background removal, once it has been made (null = none). */
+  cutout: Cutout | null;
+}
+
+/** What the AI cut-out is for: people in video, or products and objects. */
+export type CutoutTarget = "person" | "product";
+
+/**
+ * An AI cut-out of a video or a picture: the background has been removed by a model (see src-tauri/src/commands/cutout).
+ * For a video, `path` is the mask video and `url` the see-through copy the preview plays; both start at source time
+ * `from` and cover the source up to `to`. For a picture, `path` and `url` are the new PNG with a transparent background.
+ */
+export interface Cutout {
+  id: string;
+  target: CutoutTarget;
+  from: number;
+  to: number;
+  path: string;
+  url: string;
 }
 
 /** Remove one colour from a picture (a green screen): pixels close to it become see-through. */
@@ -208,6 +227,8 @@ export interface OverlayProps {
   effects: EffectsStyle;
   /** Pictures only: background removal (one colour). */
   chroma: ChromaKey;
+  /** Pictures only: AI background removal, once it has been made (null = none). */
+  cutout: Cutout | null;
 }
 
 /**

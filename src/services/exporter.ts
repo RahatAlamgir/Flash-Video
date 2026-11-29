@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { keyedPicture } from "../overlay/chromaKey";
+import { activeCutout } from "../overlay/cutout";
 import { canvasSize, frameSizeForShortSide } from "../overlay/frame";
 import { renderImageBitmap } from "../overlay/imageRenderer";
 import { renderShapeBitmap } from "../overlay/shapeRenderer";
@@ -69,6 +70,8 @@ interface ExportClipRequest {
   audioOnly: boolean;
   /** A video whose sound was detached: play no sound. */
   muteAudio: boolean;
+  /** AI cut-out: the mask video laid over the picture (its first frame is the source at `from` seconds). */
+  matte: { path: string; from: number } | null;
 }
 
 /** One keyframe: where the clip is (in output pixels), how big, turned, see-through, how loud, cropped. See overlay/motion.ts. */
@@ -219,12 +222,16 @@ async function buildOverlays(width: number, height: number): Promise<ExportOverl
     } else {
       const asset = assets.find((a) => a.id === clip.assetId);
       if (!asset) continue;
+      // With an AI cut-out the picture is the cut-out PNG (a transparent background) instead of the file.
+      const cut = overlay.cutout;
+      const sourceUrl = cut ? cut.url : asset.url;
+      const sourcePath = cut ? cut.path : asset.path;
       // A picture with background removal is always drawn here (the keyed pixels), like one with effects.
       const hasEffects = (fxOn && !fxAnimated) || overlay.chroma.enabled;
       if (hasEffects) {
         // A picture with shadow / glow is drawn here (crop included) and sent as a picture, like text.
-        const image = await loadImage(asset.url);
-        const bitmap = renderImageBitmap(overlay.chroma.enabled ? keyedPicture(asset.url, image, overlay.chroma) : image, overlay.width, overlay.aspect, width, height, 1, overlay.crop, drawnFx);
+        const image = await loadImage(sourceUrl);
+        const bitmap = renderImageBitmap(overlay.chroma.enabled ? keyedPicture(sourceUrl, image, overlay.chroma) : image, overlay.width, overlay.aspect, width, height, 1, overlay.crop, drawnFx);
         result.push({ ...picture(bitmap), look: fxAnimated ? { ...overlayLook(overlay, true), effects: exportEffects(overlay.effects, height) } : overlayLook(overlay, true) });
       } else {
         result.push({
@@ -232,7 +239,7 @@ async function buildOverlays(width: number, height: number): Promise<ExportOverl
           kind: "image",
           widthPx: Math.max(1, Math.round(overlay.width * width)),
           heightPx: Math.max(1, Math.round((overlay.width * width) / overlay.aspect)),
-          imagePath: asset.path,
+          imagePath: sourcePath,
           pngBase64: null,
         });
       }
@@ -257,6 +264,7 @@ export async function buildRequest(settings: ExportSettings, outputPath: string)
       const asset = assets.find((a) => a.id === clip.assetId);
       // Videos and detached sounds go to FFmpeg as clips; text and pictures are sent as overlays.
       if ((clip.kind !== "video" && clip.kind !== "audio") || !asset) return [];
+      const cut = clip.kind === "video" ? activeCutout(clip) : null;
       return [
         {
           path: asset.path,
@@ -279,6 +287,7 @@ export async function buildRequest(settings: ExportSettings, outputPath: string)
           look: clip.kind === "video" ? videoLook(clip, asset, height) : {},
           audioOnly: clip.kind === "audio",
           muteAudio: clip.kind === "video" && clip.audioDetached,
+          matte: cut ? { path: cut.path, from: cut.from } : null,
         },
       ];
     }),

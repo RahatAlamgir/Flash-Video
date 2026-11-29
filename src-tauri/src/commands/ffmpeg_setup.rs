@@ -6,16 +6,16 @@
 //! `ffmpeg.exe` and `ffprobe.exe` are taken out of the zip.
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
 
 use super::export::ffmpeg::{app_ffmpeg_folder, find_ffmpeg, version_line};
+use super::net;
 
 /// "release essentials" build from gyan.dev: the same build `winget install Gyan.FFmpeg` uses (about 80 MB).
 /// This address redirects to the newest version's file.
@@ -33,13 +33,6 @@ pub struct Progress {
     pub stage: &'static str,
     pub done: u64,
     pub total: u64,
-}
-
-fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(20))
-        .timeout_read(Duration::from_secs(40))
-        .build()
 }
 
 /// The checksum file holds the hash first ("abc123...  file.zip" or just "abc123...").
@@ -83,46 +76,13 @@ fn download_urls() -> Vec<String> {
     urls
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 fn check_cancel() -> Result<(), String> {
     if CANCEL.load(Ordering::SeqCst) { Err("The download was cancelled.".into()) } else { Ok(()) }
 }
 
-/// Download `ZIP_URL` into `dest`, telling `report` how far it got. Returns the file's SHA-256.
+/// Download `url` into `dest`, telling `report` how far it got. Returns the file's SHA-256.
 fn download(url: &str, dest: &Path, report: &dyn Fn(Progress)) -> Result<String, String> {
-    let agent = agent();
-    let response = agent
-        .get(url)
-        .call()
-        .map_err(|e| format!("Could not download FFmpeg. Check your internet connection. ({e})"))?;
-    let total: u64 = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
-
-    let mut reader = response.into_reader();
-    let mut file = File::create(dest).map_err(|e| format!("Could not write to the app folder: {e}"))?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 64 * 1024];
-    let (mut done, mut last_report) = (0u64, Instant::now());
-
-    loop {
-        check_cancel()?;
-        let n = reader.read(&mut buffer).map_err(|e| format!("The download was interrupted: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buffer[..n]);
-        file.write_all(&buffer[..n]).map_err(|e| format!("Could not write to the app folder: {e}"))?;
-        done += n as u64;
-        if last_report.elapsed() >= Duration::from_millis(150) {
-            report(Progress { stage: "download", done, total });
-            last_report = Instant::now();
-        }
-    }
-    file.flush().map_err(|e| e.to_string())?;
-    report(Progress { stage: "download", done, total: total.max(done) });
-    Ok(hex(&hasher.finalize()))
+    net::download(url, dest, "FFmpeg", &CANCEL, &|done, total| report(Progress { stage: "download", done, total }))
 }
 
 /// Take `ffmpeg.exe` and `ffprobe.exe` out of the zip into `folder`.
@@ -157,7 +117,7 @@ pub fn unpack(zip_path: &Path, folder: &Path, report: &dyn Fn(Progress)) -> Resu
 pub fn install_to(folder: &Path, report: &dyn Fn(Progress)) -> Result<(), String> {
     fs::create_dir_all(folder).map_err(|e| format!("Could not create the FFmpeg folder ({}): {e}", folder.display()))?;
 
-    let expected = agent()
+    let expected = net::agent()
         .get(HASH_URL)
         .call()
         .map_err(|e| format!("Could not reach the download site. Check your internet connection. ({e})"))?
@@ -347,7 +307,7 @@ mod tests {
     fn real_download_installs_working_programs() {
         let dir = std::env::temp_dir().join("flash-video-real-download-test");
         let _ = fs::remove_dir_all(&dir);
-        let started = Instant::now();
+        let started = std::time::Instant::now();
         let last = std::sync::Mutex::new(None);
         install_to(&dir, &|p| *last.lock().unwrap() = Some(p)).expect("download should work");
         println!("took {:?}, last progress {:?}", started.elapsed(), last.lock().unwrap());

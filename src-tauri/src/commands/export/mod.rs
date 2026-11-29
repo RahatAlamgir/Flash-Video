@@ -69,6 +69,13 @@ mod end_to_end {
         look
     }
 
+    /// `FLASH_TEST_MATTE=path	o\mask.mkv` (+ `FLASH_TEST_MATTE_FROM=10`) = an AI cut-out mask for the first clip.
+    fn matte_from_env() -> Option<super::request::Matte> {
+        let path = std::env::var("FLASH_TEST_MATTE").ok().filter(|p| !p.is_empty())?;
+        let from = std::env::var("FLASH_TEST_MATTE_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        Some(super::request::Matte { path, from })
+    }
+
     /// `FLASH_TEST_KEYS=0:0.2:0.5:1,3:0.8:0.5:1` = keyframes as time:x:y:scale (x and y as fractions of the frame);
     /// more can follow: :rotation:opacity:volume:cropLeft:cropTop:cropRight:cropBottom:shadowStrength:glowStrength:sharpen:brightness:contrast:saturation.
     fn keys_from_env(width: f64, height: f64) -> Vec<Keyframe> {
@@ -162,9 +169,12 @@ mod end_to_end {
             look: if track == 0 { look_from_env(source_dims) } else { Default::default() },
             audio_only: false,
             mute_audio: detach && track == 0,
+            matte: if track == 0 { matte_from_env() } else { None },
         };
+        // Where the first clip starts in its file (default 10 s): `FLASH_TEST_IN=1`.
+        let first_in: f64 = std::env::var("FLASH_TEST_IN").ok().and_then(|v| v.parse().ok()).unwrap_or(10.0);
         let mut clips = vec![
-            clip(0, 0.0, 10.0, 10.0 + seconds, 1.0),
+            clip(0, 0.0, first_in, first_in + seconds, 1.0),
             clip(1, seconds + 3.0, 100.0, 103.0, 2.0),
         ];
         if detach {

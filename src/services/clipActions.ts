@@ -49,6 +49,7 @@ export function duplicateClip(clipId: string): void {
       effects: { ...original.transform.effects },
       enhance: { ...original.transform.enhance },
       chroma: { ...original.transform.chroma },
+      cutout: original.transform.cutout && { ...original.transform.cutout },
     },
     keyframes: original.keyframes.map((k) => ({ ...k, crop: { ...k.crop } })),
     overlay: original.overlay && {
@@ -60,6 +61,7 @@ export function duplicateClip(clipId: string): void {
       shape: original.overlay.shape && { ...original.overlay.shape },
       effects: { ...original.overlay.effects },
       chroma: { ...original.overlay.chroma },
+      cutout: original.overlay.cutout && { ...original.overlay.cutout },
       crop: { ...original.overlay.crop },
     },
   };

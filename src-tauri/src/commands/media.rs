@@ -107,7 +107,7 @@ pub fn parse_probe(json: &Value, extension: &str, size: u64) -> Result<MediaProb
     })
 }
 
-fn probe_file(path: &str) -> Result<MediaProbe, String> {
+pub fn probe_file(path: &str) -> Result<MediaProbe, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("Cannot read {path}: {e}"))?;
     if !meta.is_file() {
         return Err(format!("{path} is not a file"));

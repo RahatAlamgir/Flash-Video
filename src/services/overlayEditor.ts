@@ -3,7 +3,7 @@ import { getState, setState } from "../state/store";
 import { DEFAULT_AUDIO } from "../state/audio";
 import { clipDuration, isRangeFree, MAX_TRACKS, resolvePlacement } from "../state/timelineMath";
 import { changedEdge, cleanChroma, cleanCrop, cleanEffects, cleanRotation } from "../overlay/sanitize";
-import type { AnimationSettings, ChromaKey, Clip, Crop, MediaAsset, EffectsStyle, OverlayProps, ShapeStyle, TextStyle } from "../types";
+import type { AnimationSettings, ChromaKey, Clip, Cutout, Crop, MediaAsset, EffectsStyle, OverlayProps, ShapeStyle, TextStyle } from "../types";
 import { clamp } from "../utils/dom";
 
 /** Adding and changing text and picture clips (overlays). */
@@ -105,6 +105,8 @@ export interface OverlayPatch {
   shape?: Partial<ShapeStyle>;
   effects?: Partial<EffectsStyle>;
   chroma?: Partial<ChromaKey>;
+  /** The AI cut-out (null removes it). Pictures only. */
+  cutout?: Cutout | null;
   animation?: Partial<AnimationSettings>;
 }
 
@@ -131,6 +133,7 @@ export function updateOverlay(clipId: string, patch: OverlayPatch): void {
     shape: old.shape ? { ...old.shape, ...patch.shape } : null,
     effects: cleanEffects({ ...old.effects, ...patch.effects }),
     chroma: cleanChroma({ ...old.chroma, ...patch.chroma }),
+    cutout: patch.cutout === undefined ? old.cutout : patch.cutout,
   };
   next.animation.inDuration = clamp(next.animation.inDuration, 0, duration);
   next.animation.outDuration = clamp(next.animation.outDuration, 0, duration);

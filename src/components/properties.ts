@@ -10,6 +10,7 @@ import { escapeHtml, query } from "../utils/dom";
 import { formatBytes, formatTime } from "../utils/format";
 import { audioSectionHtml, bindAudioSection, refreshAudioSection } from "./audioSection";
 import { makeSectionsCollapsible } from "./collapsible";
+import { followCutoutJob } from "./cutoutSection";
 import { hasHiddenBlocks, onBlocksChanged, shownBlocks, wrapBlock } from "./blocks";
 import { bindMotionSection, motionSectionHtml, refreshMotionSection } from "./motionSection";
 import { bindOverlaySections, overlaySectionsHtml, refreshOverlaySections } from "./overlaySection";
@@ -207,6 +208,11 @@ export function mountProperties(root: HTMLElement): void {
 
   subscribe(["selectedClipId", "selectedAssetId", "assets", "clips", "canvas"], render);
   onBlocksChanged(render);
+  // (the AI cut-out shows its progress in the panel)
+  followCutoutJob(() => {
+    const id = getState().selectedClipId;
+    if (id) refreshClipValues(id);
+  });
 
   // The Motion button depends on whether the playhead is on the clip, so it follows the playhead too.
   subscribe(["playhead"], () => {

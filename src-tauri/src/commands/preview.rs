@@ -12,7 +12,8 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use super::export::ffmpeg::{app_ffmpeg_folder, find_ffmpeg, hide_window};
+use super::data_folder::data_folder;
+use super::export::ffmpeg::{find_ffmpeg, hide_window};
 
 /// How far a preview copy is: `progress` is 0 to 1.
 #[derive(Serialize, Clone)]
@@ -21,17 +22,9 @@ struct PreviewProgress {
     progress: f64,
 }
 
-/// Where preview copies go: next to the app (so uninstalling removes them), or the temp folder if that can't be written.
+/// Where preview copies go: `data/previews` next to the app.
 fn previews_folder() -> PathBuf {
-    let own = app_ffmpeg_folder().and_then(|f| f.parent().map(|p| p.join("data").join("previews")));
-    if let Some(folder) = own {
-        if std::fs::create_dir_all(&folder).is_ok() {
-            return folder;
-        }
-    }
-    let fallback = std::env::temp_dir().join("flash-video-previews");
-    let _ = std::fs::create_dir_all(&fallback);
-    fallback
+    data_folder("previews")
 }
 
 /// The same file (same place, size and time) always gets the same name, so its copy is reused.

@@ -70,10 +70,27 @@ pub fn sorted_items(request: &ExportRequest) -> Vec<Item<'_>> {
 }
 
 /// `items` must be the result of `sorted_items`; `audio[i]` describes the sound of item i.
+/// The extra input each clip's cut-out mask is read from (None for clips without one). Mask inputs come after every
+/// item's own input, in item order; the runner adds them in the same order.
+pub fn matte_inputs(items: &[Item]) -> Vec<Option<usize>> {
+    let mut next = items.len();
+    items
+        .iter()
+        .map(|item| match item {
+            Item::Video(clip) if clip.matte.is_some() && !clip.audio_only => {
+                next += 1;
+                Some(next - 1)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 pub fn build(request: &ExportRequest, items: &[Item], audio: &[ClipAudio]) -> Graph {
     let (w, h, fps) = (request.width, request.height, request.fps);
     let total = request.total_duration();
     let mut parts: Vec<String> = Vec::new();
+    let mattes = matte_inputs(items);
 
     // A black canvas the full length of the video.
     parts.push(format!(
@@ -91,7 +108,7 @@ pub fn build(request: &ExportRequest, items: &[Item], audio: &[ClipAudio]) -> Gr
             // A video clip: change speed, fit into the frame at the chosen size, move to its time,
             // and lay it on top at the chosen position. The size is "fit the frame" x `zoom`.
             Item::Video(clip) => {
-                let (video_lines, overlay_line) = video_graph(i, clip, w, h, fps);
+                let (video_lines, overlay_line) = video_graph(i, clip, w, h, fps, mattes[i]);
                 parts.extend(video_lines);
                 parts.push(overlay_line);
             }
@@ -143,7 +160,7 @@ pub fn build(request: &ExportRequest, items: &[Item], audio: &[ClipAudio]) -> Gr
 ///
 /// Order of the picture steps: speed -> in-between frames -> frame rate -> clean-up -> crop / turn / fades /
 /// opacity / shadow (see picture.rs) -> size -> shift to the clip's start time.
-fn video_graph(i: usize, clip: &ExportClip, w: u32, h: u32, fps: u32) -> (Vec<String>, String) {
+fn video_graph(i: usize, clip: &ExportClip, w: u32, h: u32, fps: u32, matte_input: Option<usize>) -> (Vec<String>, String) {
     let look = &clip.look;
     let anim = Anim {
         in_kind: &look.anim_in,
@@ -191,6 +208,9 @@ fn video_graph(i: usize, clip: &ExportClip, w: u32, h: u32, fps: u32) -> (Vec<St
     }
     chain.push(format!("fps={fps}"));
     enhance_steps(&mut chain, look, &clip.keyframes);
+    if let Some(input) = matte_input {
+        matte_steps(&mut chain, input, clip.speed, fps, look.src_width, look.src_height);
+    }
     picture_steps(&mut chain, look, clip.opacity, &clip.keyframes, &anim, None, to_source, true);
     chain.push(format!("scale=w='max(2,round(iw*{fit}/2)*2)':h='max(2,round(ih*{fit}/2)*2)'{eval}"));
     chain.push("setsar=1");
@@ -204,6 +224,20 @@ fn video_graph(i: usize, clip: &ExportClip, w: u32, h: u32, fps: u32) -> (Vec<St
         i + 1
     );
     (lines, overlay)
+}
+
+/// Lay the AI cut-out mask over the picture as its transparency. The mask video is read from its own input, kept in
+/// step with the clip (same speed, same frame rate) and stretched to the picture's own size.
+fn matte_steps(chain: &mut Chain, input: usize, speed: f64, fps: u32, width: u32, height: u32) {
+    chain.flush();
+    let (mask, out) = (chain.fresh(), chain.fresh());
+    let from = chain.label.clone();
+    chain.parts.push(format!(
+        "[{input}:v]setpts=(PTS-STARTPTS)/{},fps={fps},scale={width}:{height}:flags=bicubic,format=gray[{mask}]",
+        num(speed)
+    ));
+    chain.parts.push(format!("[{from}][{mask}]alphamerge[{out}]"));
+    chain.label = out;
 }
 
 /// Picture clean-up: noise removal, sharpening, then brightness / contrast / colour. Done on the picture at its
@@ -373,6 +407,7 @@ mod tests {
             look: Look::default(),
             audio_only: false,
             mute_audio: false,
+            matte: None,
         }
     }
 
@@ -550,6 +585,27 @@ mod tests {
         for early in ["gte(X,", "rotate=", "fade=", "blend=", "hqdn3d="] {
             assert!(graph.find(early).unwrap() < scale, "{early} must come before the scale: {graph}");
         }
+    }
+
+    #[test]
+    fn an_ai_cutout_mask_is_laid_over_the_picture_from_its_own_input() {
+        use super::super::request::Matte;
+        let mut c = clip(0, 0.0, 10.0, 14.0, 2.0);
+        c.matte = Some(Matte { path: "mask.mkv".into(), from: 8.0 });
+        c.look.cutout = true;
+        c.look.src_width = 768;
+        c.look.src_height = 432;
+        let request = request(vec![c, clip(1, 5.0, 0.0, 3.0, 1.0)]);
+        let items = sorted_items(&request);
+        // the mask comes after both clips' own inputs (0 and 1), so it is input 2
+        assert_eq!(matte_inputs(&items), vec![Some(2), None]);
+        let graph = build(&request, &items, &[sound(), sound()]).filter;
+        assert!(graph.contains("[2:v]setpts=(PTS-STARTPTS)/2,fps=30,scale=768:432:flags=bicubic,format=gray["), "{graph}");
+        assert!(graph.contains("alphamerge"), "{graph}");
+        // transparency is kept all the way (the picture is not flattened to yuv420p before it is laid on)
+        assert!(graph.contains("format=yuva420p"), "{graph}");
+        // and the mask is merged before the picture is scaled
+        assert!(graph.find("alphamerge").unwrap() < graph.find("scale=w='max(2,round(iw*").unwrap(), "{graph}");
     }
 
     #[test]

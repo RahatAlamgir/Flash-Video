@@ -83,6 +83,8 @@ impl Default for Chroma {
 pub struct Look {
     /// Background removal (one colour).
     pub chroma: Chroma,
+    /// An AI cut-out mask is laid over the picture (so the colour removal is skipped and transparency is kept).
+    pub cutout: bool,
     /// Degrees clockwise.
     pub rotation: f64,
     pub crop: Crop,
@@ -114,6 +116,7 @@ impl Default for Look {
     fn default() -> Self {
         Look {
             chroma: Chroma::default(),
+            cutout: false,
             rotation: 0.0,
             crop: Crop::default(),
             anim_in: "none".into(),

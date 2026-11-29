@@ -1,3 +1,4 @@
+import { activeCutout } from "../overlay/cutout";
 import type { Clip, EffectsStyle, MediaAsset, OverlayProps } from "../types";
 
 const NO_CROP = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -46,6 +47,8 @@ export function videoLook(clip: Clip, asset: MediaAsset, height: number) {
     animOutDuration: t.animation.outDuration,
     effects: exportEffects(fx, height),
     chroma: { ...t.chroma },
+    // An AI cut-out is laid over the picture as its transparency (the clip's `matte`, see exporter.ts).
+    cutout: !!activeCutout(clip),
     srcWidth: asset.width,
     srcHeight: asset.height,
     denoiseVideo: t.enhance.denoise,

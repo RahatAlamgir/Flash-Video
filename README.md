@@ -60,6 +60,17 @@ Layout: media library (left), preview player (center), properties (right), timel
   Transitions / Animation) are not shown by default. Right-click the clip, on the canvas or in the timeline, and choose
   *Add property*; *Remove property* hides one again and puts its settings back to normal. A block that is already in use
   is always shown (`components/blocks.ts`).
+- **AI cut-out** (Properties > Remove background > AI cut-out; videos and pictures): choose **Person** or **Product**, press
+  *Cut out the background*, and an AI model removes the background with no green screen needed. *Person* uses Robust Video
+  Matting (soft hair edges, steady between frames; best for people in video). *Product* uses U²-Net (finds the main object of a
+  picture; best for products and still pictures, a little rough on fast video). A video is cut out once, for the part of the
+  clip you have when you press the button (with a progress bar); the preview then plays a see-through copy and the export lays
+  the saved mask over the original file, so the exported quality is the original's. If the clip is lengthened afterwards the
+  cut-out is not used until you press *Cut out again*. A picture becomes a new PNG with a transparent background.
+  Nothing comes with Flash Video: the first time, it asks and downloads ONNX Runtime with DirectML (about 26 MB, from PyPI) and the model
+  (about 15 MB for Person, 5 MB for Product) into `data/ai` next to the app (checksum-checked; uninstalling removes them).
+  Everything runs on this PC, on the graphics card (any DirectX 12 GPU, via DirectML) when there is one, otherwise on the CPU. The very first cut-out after installing is slower while the GPU prepares itself. The cut-out files are kept in `data/cutouts`. Code: `src-tauri/src/commands/cutout/`,
+  `src/services/cutout.ts`, `src/components/cutoutSection.ts` and `cutoutSetup.ts`.
 - **Remove background** (videos and pictures; Properties > Remove background, off by default): pick a colour (a green screen; the colour
   picker's eyedropper can take it from the picture), and everything close to it becomes see-through. *Range* is how far from the colour
   still counts, *Soft edge* blends the border. The export uses FFmpeg's `colorkey` and the preview uses the same formula
@@ -201,6 +212,9 @@ src-tauri/              Rust side
   src/lib.rs            App setup
   src/commands/         Commands the interface can call (one file or folder per area)
     media.rs            Reads a video / sound file with FFprobe (length, size, frame rate, can the preview play it?)
+    cutout/             AI cut-out: engine.rs (downloads ONNX Runtime + models), runtime.rs (loads them), person.rs
+                        (RVM) and product.rs (U²-Net), frames.rs (FFmpeg frame pipes), job.rs / image_job.rs (a clip / a picture)
+    net.rs, data_folder.rs  Shared: checked downloads, and the app's data folders
     preview.rs          Makes the smaller preview copy of files the player can't play (has tests)
     system.rs           Show a file in File Explorer
     ffmpeg_setup.rs     Downloads FFmpeg into the app folder when the PC has none (checksum-checked, has tests)

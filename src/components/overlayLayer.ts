@@ -47,10 +47,13 @@ function pictureRect(clip: Clip, asset: MediaAsset, frameW: number, frameH: numb
   return { x: motion.x * frameW, y: motion.y * frameH, width: asset.width * fit, height: asset.height * fit };
 }
 
+/** The picture to show: its AI cut-out (a PNG with a transparent background) if it has one, else the file. */
+const pictureUrl = (clip: Clip, asset: MediaAsset): string => clip.overlay?.cutout?.url ?? asset.url;
+
 /** What a picture's drawn element depends on: its file, and (when it has effects) how it is drawn. */
 function imageEffectsKey(clip: Clip, asset: MediaAsset, fx: EffectsStyle, frameW: number, frameH: number, ratio: number): string {
   const o = clip.overlay!;
-  return JSON.stringify(["picture+effects", asset.url, fx, o.chroma, o.width, o.aspect, o.crop, frameW, frameH, ratio]);
+  return JSON.stringify(["picture+effects", pictureUrl(clip, asset), fx, o.chroma, o.width, o.aspect, o.crop, frameW, frameH, ratio]);
 }
 
 /** A picture is drawn on a canvas (instead of shown directly) when it has a shadow, a glow or its background removed. */
@@ -68,8 +71,8 @@ function shownEffects(clip: Clip, playhead: number): EffectsStyle {
 function imageKey(clip: Clip, asset: MediaAsset | undefined, fx: EffectsStyle, frameW: number, frameH: number): string {
   if (!asset) return "";
   const o = clip.overlay!;
-  const withEffects = drawnOnCanvas(o) && peekImage(asset.url);
-  return withEffects ? imageEffectsKey(clip, asset, fx, frameW, frameH, window.devicePixelRatio || 1) : asset.url;
+  const withEffects = drawnOnCanvas(o) && peekImage(pictureUrl(clip, asset));
+  return withEffects ? imageEffectsKey(clip, asset, fx, frameW, frameH, window.devicePixelRatio || 1) : pictureUrl(clip, asset);
 }
 
 export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): void {
@@ -180,19 +183,19 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
 
     // A picture with shadow / glow is drawn on a canvas (once its pixels are loaded); others are shown directly.
     if (drawnOnCanvas(overlay)) {
-      const ready = peekImage(asset.url);
+      const ready = peekImage(pictureUrl(clip, asset));
       if (ready) {
         const ratio = window.devicePixelRatio || 1;
-        const bitmap = renderImageBitmap(overlay.chroma.enabled ? keyedPicture(asset.url, ready, overlay.chroma) : ready, overlay.width, overlay.aspect, frameW, frameH, ratio, overlay.crop, fx);
+        const bitmap = renderImageBitmap(overlay.chroma.enabled ? keyedPicture(pictureUrl(clip, asset), ready, overlay.chroma) : ready, overlay.width, overlay.aspect, frameW, frameH, ratio, overlay.crop, fx);
         bitmap.canvas.style.width = `${bitmap.canvasWidth}px`;
         bitmap.canvas.style.height = `${bitmap.canvasHeight}px`;
         return { element: bitmap.canvas, key: imageEffectsKey(clip, asset, fx, frameW, frameH, ratio), boxWidth: bitmap.width, boxHeight: bitmap.height };
       }
     }
     const image = document.createElement("img");
-    image.src = asset.url;
+    image.src = pictureUrl(clip, asset);
     image.draggable = false;
-    return { element: image, key: asset.url, boxWidth: 0, boxHeight: 0 };
+    return { element: image, key: pictureUrl(clip, asset), boxWidth: 0, boxHeight: 0 };
   };
 
   const update = () => {
@@ -230,7 +233,7 @@ export function mountOverlayLayer(frame: HTMLElement, selection: HTMLElement): v
       // A picture with shadow / glow is drawn from its loaded pixels: make sure they are loading, and draw again when ready.
       if (clip.kind === "image" && drawnOnCanvas(overlay)) {
         const file = assets.find((x) => x.id === clip.assetId);
-        if (file && !peekImage(file.url)) void loadImage(file.url).then(() => update(), () => undefined);
+        if (file && !peekImage(pictureUrl(clip, file))) void loadImage(pictureUrl(clip, file)).then(() => update(), () => undefined);
       }
       const wantedKey =
         clip.kind === "text"
